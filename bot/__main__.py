@@ -24,6 +24,7 @@ from bot.i18n import get_locale_store, t
 from bot.services.ai_draft_service import AIDraftService
 from bot.services.backup_service import BackupService
 from bot.services.broadcast_service import BroadcastService
+from bot.services.export_service import ExportService
 from bot.services.instagram_service import InstagramBridgeService
 from bot.services.novaposhta_service import NovaPoshtaClient
 from bot.services.order_service import OrderService
@@ -62,6 +63,7 @@ async def _configure_bot_commands(bot: Bot, settings: Settings) -> None:
         BotCommand(command="t", description=t("commands.admin.t")),
         BotCommand(command="templates", description=t("commands.admin.templates")),
         BotCommand(command="broadcast", description=t("commands.admin.broadcast")),
+        BotCommand(command="export", description=t("commands.admin.export")),
         BotCommand(command="backup", description=t("commands.admin.backup")),
         BotCommand(command="stats", description=t("commands.admin.stats")),
         BotCommand(command="status", description=t("commands.admin.status")),
@@ -137,11 +139,13 @@ async def run_bot() -> None:
         db=db, settings=settings, ticket_service=ticket_service
     )
     ticket_service.instagram_service = instagram_service
+    export_service = ExportService(settings=settings, topics_service=topics_service)
     order_service = OrderService(
         db=db,
         settings=settings,
         ticket_service=ticket_service,
         topics_service=topics_service,
+        export_service=export_service,
     )
     verify_service = VerifyService(
         db=db,
@@ -194,6 +198,7 @@ async def run_bot() -> None:
         dp["backup_service"] = backup_service
         dp["broadcast_service"] = broadcast_service
         dp["ai_draft_service"] = ai_draft_service
+        dp["export_service"] = export_service
         dp["brand_registry"] = brand_registry
         dp["catalog"] = catalog
         dp["template_registry"] = template_registry

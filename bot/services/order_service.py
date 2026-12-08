@@ -21,6 +21,7 @@ from bot.utils import (
 )
 
 if TYPE_CHECKING:
+    from bot.services.export_service import ExportService
     from bot.services.topics_service import ServiceTopicsManager
 
 logger = logging.getLogger(__name__)
@@ -187,11 +188,13 @@ class OrderService:
         settings: Settings,
         ticket_service: TicketService,
         topics_service: ServiceTopicsManager | None = None,
+        export_service: ExportService | None = None,
     ) -> None:
         self.db = db
         self.settings = settings
         self.ticket_service = ticket_service
         self.topics_service = topics_service
+        self.export_service = export_service
 
     async def create_and_publish_order(
         self,
@@ -276,6 +279,9 @@ class OrderService:
         if card_msg_ids:
             await self.db.set_order_card_msg_ids(order.id, card_msg_ids)
             order.card_msg_ids = card_msg_ids
+
+        if self.export_service is not None:
+            await self.export_service.export_order_event(order, event="order.created", bot=bot)
 
         return order
 
@@ -400,5 +406,10 @@ class OrderService:
                     )
                 except TelegramBadRequest:
                     pass
+
+        if self.export_service is not None:
+            await self.export_service.export_order_event(
+                updated, event="order.status_changed", bot=bot
+            )
 
         return True, t("order.status_updated_toast", id=updated.id), updated

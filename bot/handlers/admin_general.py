@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import logging
 
+from datetime import datetime, timezone
+
 from aiogram import Bot, F, Router
 from aiogram.enums import ChatType
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.filters import Command, CommandObject
 from aiogram.types import (
+    BufferedInputFile,
     ChatMemberAdministrator,
     ChatMemberOwner,
     Message,
@@ -17,6 +20,7 @@ from bot.config import Settings
 from bot.database import Database
 from bot.i18n import t
 from bot.services.backup_service import BackupService
+from bot.services.export_service import build_orders_csv_bytes
 from bot.services.topics_service import ServiceTopicsManager
 from bot.templates import TemplateRegistry
 from bot.utils import (
@@ -344,6 +348,27 @@ async def cmd_templates(
         lines.append(f"• <code>/t {escape_html(code)}</code> — {escape_html(truncate_text(body, 90))}")
     lines.extend(["", t("templates.list_hint")])
     await message.reply("\n".join(lines))
+
+
+@router.message(Command("export"))
+async def cmd_export(
+    message: Message,
+    settings: Settings,
+    db: Database,
+) -> None:
+    if not _is_authorized_admin_group(message, settings):
+        return
+    orders = await db.list_all_orders(limit=1000)
+    if not orders:
+        await message.reply(t("export.empty"))
+        return
+    csv_bytes = build_orders_csv_bytes(orders)
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    doc = BufferedInputFile(csv_bytes, filename=f"korus_orders_{stamp}.csv")
+    await message.reply_document(
+        document=doc,
+        caption=t("export.csv_caption", count=len(orders)),
+    )
 
 
 @router.message(Command("backup"))

@@ -1168,6 +1168,13 @@ class Database:
             rows = await cursor.fetchall()
         return [self._row_to_order(r) for r in rows]
 
+    async def list_all_orders(self, *, limit: int = 1000) -> list[Order]:
+        async with self.conn.execute(
+            "SELECT * FROM orders ORDER BY seq DESC LIMIT ?", (limit,)
+        ) as cursor:
+            rows = await cursor.fetchall()
+        return [self._row_to_order(r) for r in rows]
+
     async def set_order_card_msg_ids(self, order_id: str, card_msg_ids: dict[str, int]) -> None:
         now = _utc_now_iso()
         await self.conn.execute(
