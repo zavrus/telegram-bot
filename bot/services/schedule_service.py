@@ -1,0 +1,255 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+from aiogram import Bot
+
+from bot.config import Settings
+from bot.database import Database
+from bot.i18n import t
+from bot.services.topics_service import ServiceTopicsManager
+
+logger = logging.getLogger(__name__)
+
+
+def parse_work_hours(spec: str) -> tuple[time, time]:
+    """Parse '09:00-19:00' into (time(9, 0), time(19, 0))."""
+    parts = spec.strip().split("-")
+    if len(parts) != 2:
+        return time(9, 0), time(19, 0)
+    try:
+        sh, sm = (int(x) for x in parts[0].strip().split(":"))
+        eh, em = (int(x) for x in parts[1].strip().split(":"))
+        return time(sh, sm), time(eh, em)
+    except ValueError:
+        return time(9, 0), time(19, 0)
+
+
+def parse_work_days(spec: str) -> frozenset[int]:
+    """
+    Parse ISO weekday spec (1=Monday .. 7=Sunday), e.g. '1-5' or '1,2,3,4,5,6'.
+    """
+    result: set[int] = set()
+    for chunk in spec.split(","):
+        item = chunk.strip()
+        if not item:
+            continue
+        if "-" in item:
+            bounds = item.split("-", 1)
+            try:
+                start_d, end_d = int(bounds[0].strip()), int(bounds[1].strip())
+                for d in range(start_d, end_d + 1):
+                    if 1 <= d <= 7:
+                        result.add(d)
+            except ValueError:
+                continue
+        else:
+            try:
+                d = int(item)
+                if 1 <= d <= 7:
+                    result.add(d)
+            except ValueError:
+                continue
+    return frozenset(result) if result else frozenset({1, 2, 3, 4, 5})
+
+
+class WorkSchedule:
+    """Working hours & working-minute calculator in the configured timezone."""
+
+    def __init__(self, work_hours: str, work_days: str, tz_name: str) -> None:
+        self.start_time, self.end_time = parse_work_hours(work_hours)
+        self.work_days = parse_work_days(work_days)
+        self.tz = ZoneInfo(tz_name)
+
+    @property
+    def start_time_display(self) -> str:
+        return f"{self.start_time.hour}:{self.start_time.minute:02d}"
+
+    def is_working_time(self, dt_utc: datetime | None = None) -> bool:
+        now_utc = dt_utc or datetime.now(timezone.utc)
+        if now_utc.tzinfo is None:
+            now_utc = now_utc.replace(tzinfo=timezone.utc)
+        local = now_utc.astimezone(self.tz)
+        if local.isoweekday() not in self.work_days:
+            return False
+        local_t = local.time().replace(tzinfo=None)
+        return self.start_time <= local_t < self.end_time
+
+    def working_minutes_between(self, start_utc: datetime, end_utc: datetime) -> int:
+        """Compute total elapsed working minutes between two UTC timestamps."""
+        if start_utc.tzinfo is None:
+            start_utc = start_utc.replace(tzinfo=timezone.utc)
+        if end_utc.tzinfo is None:
+            end_utc = end_utc.replace(tzinfo=timezone.utc)
+        if end_utc <= start_utc:
+            return 0
+
+        local_start = start_utc.astimezone(self.tz)
+        local_end = end_utc.astimezone(self.tz)
+
+        total_seconds = 0.0
+        cur_date = local_start.date()
+        end_date = local_end.date()
+
+        while cur_date <= end_date:
+            if cur_date.isoweekday() in self.work_days:
+                win_start = datetime.combine(cur_date, self.start_time, tzinfo=self.tz)
+                win_end = datetime.combine(cur_date, self.end_time, tzinfo=self.tz)
+                seg_start = max(local_start, win_start)
+                seg_end = min(local_end, win_end)
+                if seg_end > seg_start:
+                    total_seconds += (seg_end - seg_start).total_seconds()
+            cur_date += timedelta(days=1)
+
+        return int(total_seconds // 60)
+
+
+class ScheduleService:
+    """
+    Handles off-hours auto-replies (max once per 6 hours per user) and
+    in-process background SLA reminders to 🔔 Нові during working hours.
+    """
+
+    def __init__(
+        self,
+        db: Database,
+        settings: Settings,
+        topics_service: ServiceTopicsManager,
+        *,
+        offhours_cooldown_hours: int = 6,
+        sla_check_interval_seconds: int = 60,
+    ) -> None:
+        self.db = db
+        self.settings = settings
+        self.topics_service = topics_service
+        self.schedule = WorkSchedule(
+            work_hours=settings.work_hours,
+            work_days=settings.work_days,
+            tz_name=settings.timezone,
+        )
+        self._offhours_cooldown = timedelta(hours=offhours_cooldown_hours)
+        self._sla_interval = sla_check_interval_seconds
+        self._task: asyncio.Task[None] | None = None
+
+    def is_working_time(self, now_utc: datetime | None = None) -> bool:
+        return self.schedule.is_working_time(now_utc)
+
+    async def should_send_offhours_reply(
+        self,
+        user_id: int,
+        *,
+        now_utc: datetime | None = None,
+    ) -> bool:
+        now = now_utc or datetime.now(timezone.utc)
+        if self.schedule.is_working_time(now):
+            return False
+
+        profile = await self.db.get_user(user_id)
+        if profile is None or not profile.last_offhours_reply_at:
+            return True
+
+        try:
+            last = datetime.fromisoformat(profile.last_offhours_reply_at)
+            if last.tzinfo is None:
+                last = last.replace(tzinfo=timezone.utc)
+        except ValueError:
+            return True
+
+        return (now - last) >= self._offhours_cooldown
+
+    async def maybe_send_offhours_reply(
+        self,
+        bot: Bot,
+        user_id: int,
+        *,
+        now_utc: datetime | None = None,
+    ) -> bool:
+        now = now_utc or datetime.now(timezone.utc)
+        if not await self.should_send_offhours_reply(user_id, now_utc=now):
+            return False
+
+        try:
+            await bot.send_message(
+                chat_id=user_id,
+                text=t("offhours.reply", start_time=self.schedule.start_time_display),
+            )
+            await self.db.update_last_offhours_reply(user_id, ts_iso=now.isoformat(timespec="seconds"))
+            return True
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Could not send off-hours reply to user %s: %s", user_id, exc)
+            return False
+
+    async def check_sla_once(
+        self,
+        bot: Bot,
+        *,
+        now_utc: datetime | None = None,
+    ) -> int:
+        """
+        Check all unanswered new tickets during working hours and send ONE SLA reminder
+        per ticket into 🔔 Нові once elapsed working time reaches SLA_MINUTES.
+        Returns number of reminders sent.
+        """
+        now = now_utc or datetime.now(timezone.utc)
+        if self.settings.sla_minutes <= 0 or not self.schedule.is_working_time(now):
+            return 0
+
+        pending = await self.db.get_tickets_pending_sla()
+        notified = 0
+        for ticket in pending:
+            if not ticket.last_user_message_at:
+                continue
+            try:
+                started = datetime.fromisoformat(ticket.last_user_message_at)
+            except ValueError:
+                continue
+
+            elapsed_min = self.schedule.working_minutes_between(started, now)
+            if elapsed_min >= self.settings.sla_minutes:
+                await self.topics_service.notify_sla(
+                    bot,
+                    ticket=ticket,
+                    minutes=elapsed_min,
+                )
+                await self.db.mark_ticket_sla_notified(ticket.user_id)
+                notified += 1
+
+        return notified
+
+    async def _loop(self, bot: Bot) -> None:
+        while True:
+            try:
+                await asyncio.sleep(self._sla_interval)
+                await self.check_sla_once(bot)
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:  # noqa: BLE001
+                logger.exception("Error in SLA background scheduler: %s", exc)
+                await self.topics_service.report_error(
+                    bot,
+                    source="ScheduleService",
+                    error_text=str(exc),
+                )
+
+    def start(self, bot: Bot) -> None:
+        if self._task is None or self._task.done():
+            self._task = asyncio.create_task(self._loop(bot), name="sla-scheduler")
+            logger.info(
+                "Started in-process SLA scheduler (work_hours=%s, work_days=%s, tz=%s, sla=%dm)",
+                self.settings.work_hours,
+                self.settings.work_days,
+                self.settings.timezone,
+                self.settings.sla_minutes,
+            )
+
+    async def stop(self) -> None:
+        if self._task is not None and not self._task.done():
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+            self._task = None

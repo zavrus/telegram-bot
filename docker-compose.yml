@@ -1,9 +1,14 @@
 services:
   bot:
     build: .
-    container_name: tg-channel-support-bot
+    container_name: korus-pro-sales-bot
     restart: unless-stopped
     env_file:
       - .env
     volumes:
+      # Постійний том для SQLite БД (./data/bot.db) — обов'язково зберегти у Coolify / Docker!
       - ./data:/app/data
+      # Опційно: монтуйте конфіги, щоб правити тексти/каталог без перезбірки образу
+      - ./locales:/app/locales:ro
+      - ./config:/app/config:ro
+      - ./templates_uk.yaml:/app/templates_uk.yaml:ro

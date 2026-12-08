@@ -16,6 +16,7 @@ from bot.handlers.order import start_order_flow
 from bot.handlers.verify import handle_price_or_verify_entry
 from bot.i18n import t
 from bot.keyboards import build_main_menu_keyboard
+from bot.services.schedule_service import ScheduleService
 from bot.services.ticket_service import TicketService
 from bot.services.verify_service import VerifyService
 from bot.utils import (
@@ -216,6 +217,7 @@ async def handle_user_message(
     message: Message,
     bot: Bot,
     ticket_service: TicketService,
+    schedule_service: ScheduleService,
 ) -> None:
     if message.from_user is None or message.from_user.is_bot:
         return
@@ -224,5 +226,6 @@ async def handle_user_message(
     if result.is_banned:
         return
 
-    if result.opened_now:
+    offhours_sent = await schedule_service.maybe_send_offhours_reply(bot, message.from_user.id)
+    if result.opened_now and not offhours_sent:
         await message.answer(t("ask.received"))

@@ -335,6 +335,11 @@ class TicketService:
             topic_msg_id=copied.message_id,
         )
 
+        if created or reopened:
+            await self.db.mark_ticket_reopened_for_sla(user.id)
+        elif ticket.status == "new" and ticket.last_user_message_at is None:
+            await self.db.mark_ticket_user_message(user.id)
+
         if not created:
             await self.refresh_card_and_topic(bot, ticket)
 
@@ -403,6 +408,7 @@ class TicketService:
             user_msg_id=copied.message_id,
             topic_msg_id=message.message_id,
         )
+        await self.db.mark_ticket_admin_replied(ticket.user_id)
 
         if self.settings.auto_claim_on_reply and (
             ticket.assigned_admin_id is None or ticket.status in ("new", "closed")
