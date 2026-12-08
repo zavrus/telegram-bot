@@ -24,6 +24,7 @@ from bot.i18n import get_locale_store, t
 from bot.services.ai_draft_service import AIDraftService
 from bot.services.backup_service import BackupService
 from bot.services.broadcast_service import BroadcastService
+from bot.services.instagram_service import InstagramBridgeService
 from bot.services.novaposhta_service import NovaPoshtaClient
 from bot.services.order_service import OrderService
 from bot.services.reserve_service import ReserveCopyService
@@ -132,6 +133,10 @@ async def run_bot() -> None:
     template_registry = TemplateRegistry(settings.templates_path)
     topics_service = ServiceTopicsManager(db=db, settings=settings)
     ticket_service = TicketService(db=db, settings=settings, topics_service=topics_service)
+    instagram_service = InstagramBridgeService(
+        db=db, settings=settings, ticket_service=ticket_service
+    )
+    ticket_service.instagram_service = instagram_service
     order_service = OrderService(
         db=db,
         settings=settings,
@@ -197,6 +202,7 @@ async def run_bot() -> None:
         register_routers(dp)
         await _configure_bot_commands(bot, settings)
         await topics_service.ensure_all_topics(bot, include_cases=True)
+        await instagram_service.start_server(bot)
         schedule_service.start(bot)
 
         await dp.start_polling(
@@ -204,6 +210,7 @@ async def run_bot() -> None:
             allowed_updates=["message", "channel_post", "callback_query"],
         )
     finally:
+        await instagram_service.stop_server()
         await reserve_service.close()
         await schedule_service.stop()
         await bot.session.close()

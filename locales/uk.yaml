@@ -438,3 +438,10 @@ ai_draft:
   header: "💡 <b>Чернетка відповіді (НЕ надіслано клієнту):</b>"
   footer: "<i>✏️ Скопіюйте, відредагуйте за потреби та надішліть у цю тему. Автовідправки немає.</i>"
   failed: "⚠️ Не вдалося отримати чернетку від бази знань ШІ. Спробуйте пізніше."
+
+instagram:
+  incoming_prefix: "📸 <b>Instagram Direct:</b>"
+  attachment_label: "📎 Вкладення: {url}"
+  reply_not_configured: "⚠️ Не вдалося надіслати в Instagram Direct: не налаштовано IG_PAGE_ACCESS_TOKEN."
+  reply_text_only: "⚠️ В Instagram Direct наразі підтримуються лише текстові відповіді."
+  reply_failed: "⚠️ Помилка надсилання в Instagram Direct: <code>{error}</code>"

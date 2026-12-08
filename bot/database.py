@@ -169,6 +169,17 @@ class CaseSubmission:
     created_at: str
 
 
+@dataclass
+class ExternalIdentity:
+    id: int
+    platform: str
+    external_id: str
+    synthetic_user_id: int
+    display_name: str | None
+    username: str | None
+    created_at: str
+
+
 SCHEMA_SQL = """
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -345,6 +356,20 @@ CREATE TABLE IF NOT EXISTS cases (
 );
 
 CREATE INDEX IF NOT EXISTS idx_cases_user_id ON cases (user_id);
+
+CREATE TABLE IF NOT EXISTS external_identities (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    platform          TEXT NOT NULL,
+    external_id       TEXT NOT NULL,
+    synthetic_user_id INTEGER UNIQUE NOT NULL,
+    display_name      TEXT,
+    username          TEXT,
+    created_at        TEXT NOT NULL,
+    UNIQUE(platform, external_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_external_identities_synth
+    ON external_identities (synthetic_user_id);
 """
 
 
@@ -1658,6 +1683,80 @@ class Database:
         async with self.conn.execute(sql, tuple(params)) as cursor:
             rows = await cursor.fetchall()
         return [int(r["uid"]) for r in rows]
+
+    # --- External identities (3.5 Instagram Direct) ---
+
+    async def get_or_create_external_identity(
+        self,
+        *,
+        platform: str,
+        external_id: str,
+        display_name: str | None = None,
+        username: str | None = None,
+    ) -> ExternalIdentity:
+        async with self.conn.execute(
+            "SELECT * FROM external_identities WHERE platform = ? AND external_id = ?",
+            (platform, external_id),
+        ) as cursor:
+            row = await cursor.fetchone()
+        if row:
+            return ExternalIdentity(
+                id=int(row["id"]),
+                platform=row["platform"],
+                external_id=row["external_id"],
+                synthetic_user_id=int(row["synthetic_user_id"]),
+                display_name=row["display_name"],
+                username=row["username"],
+                created_at=row["created_at"],
+            )
+
+        now = _utc_now_iso()
+        async with self.conn.execute(
+            "SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM external_identities"
+        ) as cursor:
+            next_row = await cursor.fetchone()
+        next_seq = int(next_row["next_id"])
+        synth_id = -(10_000_000_000 + next_seq)
+
+        cursor = await self.conn.execute(
+            """
+            INSERT INTO external_identities (
+                platform, external_id, synthetic_user_id, display_name, username, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (platform, external_id, synth_id, display_name, username, now),
+        )
+        await self.conn.commit()
+        return ExternalIdentity(
+            id=int(cursor.lastrowid or next_seq),
+            platform=platform,
+            external_id=external_id,
+            synthetic_user_id=synth_id,
+            display_name=display_name,
+            username=username,
+            created_at=now,
+        )
+
+    async def get_external_identity_by_synthetic_id(
+        self, synthetic_user_id: int
+    ) -> ExternalIdentity | None:
+        async with self.conn.execute(
+            "SELECT * FROM external_identities WHERE synthetic_user_id = ?",
+            (synthetic_user_id,),
+        ) as cursor:
+            row = await cursor.fetchone()
+        if not row:
+            return None
+        return ExternalIdentity(
+            id=int(row["id"]),
+            platform=row["platform"],
+            external_id=row["external_id"],
+            synthetic_user_id=int(row["synthetic_user_id"]),
+            display_name=row["display_name"],
+            username=row["username"],
+            created_at=row["created_at"],
+        )
 
     async def create_case(
         self,

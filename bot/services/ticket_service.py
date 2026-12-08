@@ -30,6 +30,7 @@ from bot.utils import (
 )
 
 if TYPE_CHECKING:
+    from bot.services.instagram_service import InstagramBridgeService
     from bot.services.topics_service import ServiceTopicsManager
 
 logger = logging.getLogger(__name__)
@@ -68,10 +69,12 @@ class TicketService:
         db: Database,
         settings: Settings,
         topics_service: ServiceTopicsManager | None = None,
+        instagram_service: InstagramBridgeService | None = None,
     ) -> None:
         self.db = db
         self.settings = settings
         self.topics_service = topics_service
+        self.instagram_service = instagram_service
         self._user_locks: dict[int, asyncio.Lock] = {}
 
     def _get_lock(self, user_id: int) -> asyncio.Lock:
@@ -378,9 +381,37 @@ class TicketService:
         message: Message,
         ticket: Ticket,
     ) -> bool:
-        """Copy an admin's message from the Forum Topic to the user."""
+        """Copy an admin's message from the Forum Topic to the user (Telegram or Instagram)."""
         assert message.from_user is not None
         admin = message.from_user
+
+        # External platform client (negative synthetic user_id, e.g. Instagram Direct)
+        if ticket.user_id < 0:
+            identity = await self.db.get_external_identity_by_synthetic_id(ticket.user_id)
+            if identity is None or identity.platform != "instagram" or self.instagram_service is None:
+                await message.reply(t("instagram.reply_not_configured"))
+                return False
+            reply_text = (message.text or message.caption or "").strip()
+            if not reply_text:
+                await message.reply(t("instagram.reply_text_only"))
+                return False
+            ok, err = await self.instagram_service.send_reply(identity.external_id, reply_text)
+            if not ok:
+                await message.reply(err or t("instagram.reply_not_configured"))
+                return False
+            await self.db.mark_ticket_admin_replied(ticket.user_id)
+            if self.settings.auto_claim_on_reply and (
+                ticket.assigned_admin_id is None or ticket.status in ("new", "closed")
+            ):
+                updated = await self.db.update_ticket_status(
+                    ticket.user_id,
+                    status="in_progress",
+                    assigned_admin_id=admin.id,
+                    assigned_admin_name=admin.full_name,
+                    assigned_admin_username=admin.username,
+                )
+                await self.refresh_card_and_topic(bot, updated)
+            return True
 
         reply_params: ReplyParameters | None = None
         if (
@@ -449,6 +480,16 @@ class TicketService:
         source_topic_msg_id: int | None = None,
     ) -> tuple[bool, str | None]:
         """Send a plain/template text message from an admin to the user, updating SLA & claim."""
+        if ticket.user_id < 0:
+            identity = await self.db.get_external_identity_by_synthetic_id(ticket.user_id)
+            if identity is None or identity.platform != "instagram" or self.instagram_service is None:
+                return False, t("instagram.reply_not_configured")
+            ok, err = await self.instagram_service.send_reply(identity.external_id, text)
+            if not ok:
+                return False, err
+            await self.db.mark_ticket_admin_replied(ticket.user_id)
+            return True, None
+
         try:
             sent = await bot.send_message(
                 chat_id=ticket.user_id,
