@@ -23,6 +23,7 @@ from bot.handlers import register_routers
 from bot.i18n import get_locale_store, t
 from bot.services.novaposhta_service import NovaPoshtaClient
 from bot.services.order_service import OrderService
+from bot.services.reserve_service import ReserveCopyService
 from bot.services.schedule_service import ScheduleService
 from bot.services.ticket_service import TicketService
 from bot.services.topics_service import ServiceTopicsManager
@@ -139,6 +140,7 @@ async def run_bot() -> None:
     )
 
     np_client = NovaPoshtaClient(settings.nova_poshta_api_key)
+    reserve_service = ReserveCopyService(settings=settings)
     schedule_service = ScheduleService(
         db=db,
         settings=settings,
@@ -171,6 +173,7 @@ async def run_bot() -> None:
         dp["verify_service"] = verify_service
         dp["schedule_service"] = schedule_service
         dp["np_client"] = np_client
+        dp["reserve_service"] = reserve_service
         dp["brand_registry"] = brand_registry
         dp["catalog"] = catalog
         dp["template_registry"] = template_registry
@@ -186,6 +189,7 @@ async def run_bot() -> None:
             allowed_updates=["message", "channel_post", "callback_query"],
         )
     finally:
+        await reserve_service.close()
         await schedule_service.stop()
         await bot.session.close()
         await db.close()
