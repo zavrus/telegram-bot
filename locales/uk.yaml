@@ -307,6 +307,10 @@ admin:
     • 🚫 Заблоковані: <b>{banned}</b>
   stats_orders: "• 🛒 Усього замовлень: <b>{orders_total}</b> (нових: <b>{orders_new}</b>)"
   stats_by_admin: "<b>Активні звернення по адмінах:</b>"
+  stats_posts_title: "<b>📈 Топ-{limit} постів за {days} дн.:</b>"
+  stats_posts_empty: "<i>Немає звернень із постів за останні {days} дн.</i>"
+  stats_posts_row: "{rank}. {link} ({brand}) — звернень: <b>{inquiries}</b> · замовлень: <b>{orders}</b> · конверсія: <b>{conversion:.1f}%</b>"
+  stats_posts_hint: "<i>💡 Також доступно: /stats posts 7 або /stats posts 30</i>"
   status_title: "<b>🩺 Діагностика бота Korus Pro</b>"
   status_group: "<b>Адмін-група:</b> {title}"
   status_forum_ok: "✅ Режим Тем (Forum Topics)"

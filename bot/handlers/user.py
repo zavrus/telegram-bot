@@ -110,6 +110,14 @@ async def cmd_start(
     if ticket.is_banned:
         return
 
+    if src_post_id is not None:
+        await db.record_post_inquiry(
+            channel_id=src_channel_id,
+            post_id=src_post_id,
+            user_id=user.id,
+            intent=parsed.intent,
+        )
+
     if ticket.topic_id is not None and src_channel_id is not None and src_post_id is not None:
         post_url = build_post_link(
             src_channel_id,

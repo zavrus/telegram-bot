@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
 
@@ -132,6 +132,23 @@ class PriceItem:
     caption: str | None
     updated_by: int | None
     updated_at: str
+
+
+@dataclass
+class PostStat:
+    post_id: int
+    channel_id: int | None
+    channel_username: str | None
+    brand: str | None
+    excerpt: str | None
+    inquiries: int
+    orders: int
+
+    @property
+    def conversion_pct(self) -> float:
+        if self.inquiries > 0:
+            return round((self.orders / self.inquiries) * 100.0, 1)
+        return 100.0 if self.orders > 0 else 0.0
 
 
 SCHEMA_SQL = """
@@ -283,6 +300,18 @@ CREATE TABLE IF NOT EXISTS bot_settings (
     value      TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS post_inquiries (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    channel_id INTEGER,
+    post_id    INTEGER NOT NULL,
+    user_id    INTEGER NOT NULL,
+    intent     TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_inquiries_post_date
+    ON post_inquiries (post_id, created_at);
 """
 
 
@@ -1304,3 +1333,95 @@ class Database:
             (now, user_id),
         )
         await self.conn.commit()
+
+    # --- Post Statistics (2.5) ---
+
+    async def record_post_inquiry(
+        self,
+        *,
+        channel_id: int | None,
+        post_id: int,
+        user_id: int,
+        intent: str | None = None,
+        created_at: str | None = None,
+    ) -> None:
+        ts = created_at or _utc_now_iso()
+        await self.conn.execute(
+            """
+            INSERT INTO post_inquiries (channel_id, post_id, user_id, intent, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (channel_id, post_id, user_id, intent, ts),
+        )
+        await self.conn.commit()
+
+    async def get_top_posts_stats(
+        self,
+        *,
+        days: int = 30,
+        limit: int = 10,
+        now_utc: datetime | None = None,
+    ) -> list[PostStat]:
+        now = now_utc or datetime.now(timezone.utc)
+        cutoff = (now - timedelta(days=days)).isoformat(timespec="seconds")
+
+        async with self.conn.execute(
+            """
+            WITH inq AS (
+                SELECT post_id, COUNT(DISTINCT user_id) AS inquiries
+                FROM (
+                    SELECT post_id, user_id
+                    FROM post_inquiries
+                    WHERE created_at >= ?
+                    UNION
+                    SELECT source_post_id AS post_id, user_id
+                    FROM tickets
+                    WHERE source_post_id IS NOT NULL AND created_at >= ?
+                )
+                GROUP BY post_id
+            ),
+            ord AS (
+                SELECT post_id, COUNT(*) AS orders
+                FROM orders
+                WHERE post_id IS NOT NULL
+                  AND status != 'cancelled'
+                  AND created_at >= ?
+                GROUP BY post_id
+            ),
+            all_ids AS (
+                SELECT post_id FROM inq
+                UNION
+                SELECT post_id FROM ord
+            )
+            SELECT
+                a.post_id AS post_id,
+                p.channel_id AS channel_id,
+                p.channel_username AS channel_username,
+                p.brand AS brand,
+                p.excerpt AS excerpt,
+                COALESCE(i.inquiries, 0) AS inquiries,
+                COALESCE(o.orders, 0) AS orders
+            FROM all_ids a
+            LEFT JOIN inq i ON i.post_id = a.post_id
+            LEFT JOIN ord o ON o.post_id = a.post_id
+            LEFT JOIN posts p ON p.post_id = a.post_id
+            GROUP BY a.post_id
+            ORDER BY orders DESC, inquiries DESC, a.post_id DESC
+            LIMIT ?
+            """,
+            (cutoff, cutoff, cutoff, limit),
+        ) as cursor:
+            rows = await cursor.fetchall()
+
+        return [
+            PostStat(
+                post_id=int(row["post_id"]),
+                channel_id=int(row["channel_id"]) if row["channel_id"] is not None else None,
+                channel_username=row["channel_username"],
+                brand=row["brand"],
+                excerpt=row["excerpt"],
+                inquiries=int(row["inquiries"] or 0),
+                orders=int(row["orders"] or 0),
+            )
+            for row in rows
+        ]

@@ -18,7 +18,13 @@ from bot.database import Database
 from bot.i18n import t
 from bot.services.topics_service import ServiceTopicsManager
 from bot.templates import TemplateRegistry
-from bot.utils import escape_html, is_valid_telegram_username, normalize_username, truncate_text
+from bot.utils import (
+    build_post_link,
+    escape_html,
+    is_valid_telegram_username,
+    normalize_username,
+    truncate_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -118,13 +124,64 @@ async def cmd_setcontact(
     await message.reply(t("admin.setcontact_saved", username=escape_html(clean)))
 
 
+async def _format_posts_stats_section(
+    db: Database,
+    settings: Settings,
+    *,
+    days: int,
+    limit: int = 10,
+) -> list[str]:
+    rows = await db.get_top_posts_stats(days=days, limit=limit)
+    lines = [t("admin.stats_posts_title", limit=limit, days=days)]
+    if not rows:
+        lines.append(t("admin.stats_posts_empty", days=days))
+        return lines
+
+    for idx, item in enumerate(rows, start=1):
+        ch_id = item.channel_id or settings.primary_channel_id
+        if ch_id is not None:
+            url = build_post_link(ch_id, item.post_id, item.channel_username)
+            link_html = f'<a href="{url}">#{item.post_id}</a>'
+        else:
+            link_html = f"#{item.post_id}"
+        brand = escape_html(item.brand) if item.brand else t("brand.unknown")
+        line = t(
+            "admin.stats_posts_row",
+            rank=idx,
+            link=link_html,
+            brand=brand,
+            inquiries=item.inquiries,
+            orders=item.orders,
+            conversion=item.conversion_pct,
+        )
+        if item.excerpt:
+            line += f"\n   <i>{escape_html(truncate_text(item.excerpt, 65))}</i>"
+        lines.append(line)
+    return lines
+
+
 @router.message(Command("stats"))
 async def cmd_stats(
     message: Message,
+    command: CommandObject,
     settings: Settings,
     db: Database,
 ) -> None:
     if not _is_authorized_admin_group(message, settings):
+        return
+
+    args = (command.args or "").strip().lower().split()
+    if args and args[0] == "posts":
+        if len(args) >= 2 and args[1].isdigit() and int(args[1]) in {7, 30}:
+            periods = [int(args[1])]
+        else:
+            periods = [7, 30]
+        blocks: list[str] = []
+        for days in periods:
+            section = await _format_posts_stats_section(db, settings, days=days, limit=10)
+            blocks.append("\n".join(section))
+        blocks.append(t("admin.stats_posts_hint"))
+        await message.reply("\n\n".join(blocks), disable_web_page_preview=True)
         return
 
     stats = await db.get_stats()
