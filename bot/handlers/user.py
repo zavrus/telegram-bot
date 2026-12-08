@@ -23,6 +23,7 @@ from bot.utils import (
     build_post_link,
     escape_html,
     format_intent_label,
+    format_source_label,
     parse_start_payload,
     truncate_text,
 )
@@ -135,6 +136,20 @@ async def cmd_start(
             await ticket_service.refresh_card_and_topic(bot, ticket)
         except TelegramBadRequest as exc:
             logger.debug("Could not post source-post update to topic %s: %s", ticket.topic_id, exc)
+    elif ticket.topic_id is not None and parsed.source:
+        try:
+            await bot.send_message(
+                chat_id=settings.admin_group_id,
+                message_thread_id=ticket.topic_id,
+                text=t(
+                    "admin.from_source_notice",
+                    source=format_source_label(parsed.source),
+                    intent=format_intent_label(parsed.intent),
+                ),
+            )
+            await ticket_service.refresh_card_and_topic(bot, ticket)
+        except TelegramBadRequest as exc:
+            logger.debug("Could not post source update to topic %s: %s", ticket.topic_id, exc)
 
     menu_kb = build_main_menu_keyboard(
         orders_enabled=settings.orders_enabled,

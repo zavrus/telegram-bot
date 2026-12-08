@@ -74,6 +74,9 @@ brand:
 source:
   channel: "Канал"
   direct_bot: "Прямий перехід"
+  site_prefix: "Сайт"
+  instagram: "Instagram"
+  facebook: "Facebook"
 
 verify_status:
   none: "Не верифікований"
@@ -267,6 +270,7 @@ admin:
   unknown_action: "Невідома дія."
   reopened_by_user: "🔄 <b>Користувач знову написав — тему відкрито повторно.</b>"
   from_post_notice: "📌 Користувач перейшов з <a href=\"{url}\">поста #{post_id}</a> ({intent})."
+  from_source_notice: "📌 Користувач перейшов із джерела: <b>{source}</b> ({intent})."
   delivery_blocked: "⚠️ <b>Не вдалося доставити повідомлення:</b> користувач заблокував бота."
   delivery_failed: "⚠️ <b>Не вдалося доставити повідомлення:</b> <code>{error}</code>"
   claimed: "✋ {admin} взяв(ла) звернення в роботу."

@@ -59,7 +59,7 @@ _USERNAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{3,31}$")
 _START_PAYLOAD_RE = re.compile(r"^p_(\d+)_(\d+)$")
 _INTENT_POST_RE = re.compile(r"^(order|ask|price|contact)_(\d+)$")
 _INTENT_SOURCE_RE = re.compile(r"^(order|ask|price|contact)_([A-Za-z][A-Za-z0-9_-]{1,48})$")
-_SOURCE_ONLY_RE = re.compile(r"^(site_[A-Za-z0-9_-]{1,48})$")
+_SOURCE_ONLY_RE = re.compile(r"^((?:site|ig|fb|utm|qr|src)_[A-Za-z0-9_-]{1,48})$", re.IGNORECASE)
 _HASHTAG_RE = re.compile(r"#([^\s#.,!?;:()\[\]{}\"'«»]+)", re.UNICODE)
 _UA_PHONE_RE = re.compile(r"^\+380\d{9}$")
 _TTN_RE = re.compile(r"^[A-Za-z0-9\-]{8,24}$")
@@ -143,13 +143,41 @@ def parse_start_payload(payload: str | None) -> StartPayload:
 
     m_src_intent = _INTENT_SOURCE_RE.match(raw)
     if m_src_intent:
-        return StartPayload(intent=m_src_intent.group(1), source=m_src_intent.group(2))
+        return StartPayload(intent=m_src_intent.group(1), source=m_src_intent.group(2).lower())
 
     m_src = _SOURCE_ONLY_RE.match(raw)
     if m_src:
-        return StartPayload(source=m_src.group(1))
+        return StartPayload(source=m_src.group(1).lower())
 
     return StartPayload()
+
+
+_KNOWN_BRAND_DISPLAY: dict[str, str] = {
+    "korus": "Korus",
+    "vector": "Vector",
+    "pressensa": "Pressensa",
+    "tbtc": "TBTC",
+}
+
+
+def format_source_label(source: str | None, *, has_post: bool = False) -> str:
+    """Format a source tag like 'site_korus' into a readable Ukrainian label 'Сайт (Korus)'."""
+    if not source:
+        return t("source.channel") if has_post else t("source.direct_bot")
+
+    raw = source.strip()
+    lowered = raw.lower()
+    for prefix, locale_key in (
+        ("site_", "source.site_prefix"),
+        ("ig_", "source.instagram"),
+        ("fb_", "source.facebook"),
+    ):
+        if lowered.startswith(prefix):
+            suffix = raw[len(prefix) :]
+            pretty = _KNOWN_BRAND_DISPLAY.get(suffix.lower(), suffix)
+            return f"{t(locale_key)} ({escape_html(pretty)})"
+
+    return escape_html(raw)
 
 
 def build_intent_deep_link(bot_username: str, intent: str, post_id: int) -> str:
@@ -343,12 +371,7 @@ def render_ticket_card(
     brand_raw = getattr(ticket, "brand", None)
     brand_val = escape_html(brand_raw) if brand_raw else t("brand.unknown")
     source_raw = getattr(ticket, "source", None)
-    if source_raw:
-        source_val = escape_html(source_raw)
-    elif ticket.source_post_id is not None:
-        source_val = t("source.channel")
-    else:
-        source_val = t("source.direct_bot")
+    source_val = format_source_label(source_raw, has_post=(ticket.source_post_id is not None))
 
     fields_line = t(
         "card.fields",
