@@ -39,6 +39,7 @@ class Ticket:
     first_admin_reply_at: str | None = None
     sla_notified: bool = False
     last_user_message_at: str | None = None
+    last_user_text: str | None = None
 
 
 @dataclass
@@ -377,6 +378,7 @@ class Database:
         await self._ensure_column("tickets", "first_admin_reply_at", "TEXT")
         await self._ensure_column("tickets", "sla_notified", "INTEGER NOT NULL DEFAULT 0")
         await self._ensure_column("tickets", "last_user_message_at", "TEXT")
+        await self._ensure_column("tickets", "last_user_text", "TEXT")
         await self._ensure_column("channel_posts", "has_buttons", "INTEGER NOT NULL DEFAULT 1")
         await self._ensure_column("channel_posts", "brand", "TEXT")
         await self._ensure_column("orders", "delivered_at", "TEXT")
@@ -431,6 +433,7 @@ class Database:
             first_admin_reply_at=row["first_admin_reply_at"] if "first_admin_reply_at" in keys else None,
             sla_notified=bool(row["sla_notified"]) if "sla_notified" in keys else False,
             last_user_message_at=row["last_user_message_at"] if "last_user_message_at" in keys else None,
+            last_user_text=row["last_user_text"] if "last_user_text" in keys else None,
         )
 
     async def get_ticket_by_user(self, user_id: int) -> Ticket | None:
@@ -1316,31 +1319,59 @@ class Database:
         await self.conn.execute("DELETE FROM bot_settings WHERE key = ?", (key,))
         await self.conn.commit()
 
-    async def mark_ticket_user_message(self, user_id: int, ts_iso: str | None = None) -> None:
+    async def mark_ticket_user_message(
+        self, user_id: int, ts_iso: str | None = None, *, text: str | None = None
+    ) -> None:
         now = ts_iso or _utc_now_iso()
-        await self.conn.execute(
-            """
-            UPDATE tickets
-            SET last_user_message_at = ?, updated_at = ?
-            WHERE user_id = ?
-            """,
-            (now, now, user_id),
-        )
+        if text:
+            await self.conn.execute(
+                """
+                UPDATE tickets
+                SET last_user_message_at = ?, last_user_text = ?, updated_at = ?
+                WHERE user_id = ?
+                """,
+                (now, text[:1000], now, user_id),
+            )
+        else:
+            await self.conn.execute(
+                """
+                UPDATE tickets
+                SET last_user_message_at = ?, updated_at = ?
+                WHERE user_id = ?
+                """,
+                (now, now, user_id),
+            )
         await self.conn.commit()
 
-    async def mark_ticket_reopened_for_sla(self, user_id: int, ts_iso: str | None = None) -> None:
+    async def mark_ticket_reopened_for_sla(
+        self, user_id: int, ts_iso: str | None = None, *, text: str | None = None
+    ) -> None:
         now = ts_iso or _utc_now_iso()
-        await self.conn.execute(
-            """
-            UPDATE tickets
-            SET first_admin_reply_at = NULL,
-                sla_notified = 0,
-                last_user_message_at = ?,
-                updated_at = ?
-            WHERE user_id = ?
-            """,
-            (now, now, user_id),
-        )
+        if text:
+            await self.conn.execute(
+                """
+                UPDATE tickets
+                SET first_admin_reply_at = NULL,
+                    sla_notified = 0,
+                    last_user_message_at = ?,
+                    last_user_text = ?,
+                    updated_at = ?
+                WHERE user_id = ?
+                """,
+                (now, text[:1000], now, user_id),
+            )
+        else:
+            await self.conn.execute(
+                """
+                UPDATE tickets
+                SET first_admin_reply_at = NULL,
+                    sla_notified = 0,
+                    last_user_message_at = ?,
+                    updated_at = ?
+                WHERE user_id = ?
+                """,
+                (now, now, user_id),
+            )
         await self.conn.commit()
 
     async def mark_ticket_admin_replied(self, user_id: int, ts_iso: str | None = None) -> None:

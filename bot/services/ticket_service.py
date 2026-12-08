@@ -109,7 +109,9 @@ class TicketService:
             message_thread_id=topic_id,
             text=render_ticket_card(ticket, post, verify_status=verify_status),
             reply_markup=build_ticket_card_keyboard(
-                ticket, direct_enabled=self.settings.direct_enabled
+                ticket,
+                direct_enabled=self.settings.direct_enabled,
+                ai_draft_enabled=self.settings.ai_draft_enabled,
             ),
             disable_web_page_preview=True,
         )
@@ -146,7 +148,9 @@ class TicketService:
 
         card_text = render_ticket_card(ticket, post, verify_status=verify_status)
         card_markup = build_ticket_card_keyboard(
-            ticket, direct_enabled=self.settings.direct_enabled
+            ticket,
+            direct_enabled=self.settings.direct_enabled,
+            ai_draft_enabled=self.settings.ai_draft_enabled,
         )
 
         topic_name = build_topic_name(
@@ -335,10 +339,13 @@ class TicketService:
             topic_msg_id=copied.message_id,
         )
 
+        user_text = (message.text or message.caption or "").strip() or None
         if created or reopened:
-            await self.db.mark_ticket_reopened_for_sla(user.id)
+            await self.db.mark_ticket_reopened_for_sla(user.id, text=user_text)
         elif ticket.status == "new" and ticket.last_user_message_at is None:
-            await self.db.mark_ticket_user_message(user.id)
+            await self.db.mark_ticket_user_message(user.id, text=user_text)
+        elif user_text:
+            await self.db.mark_ticket_user_message(user.id, text=user_text)
 
         if not created:
             await self.refresh_card_and_topic(bot, ticket)

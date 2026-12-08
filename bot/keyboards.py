@@ -147,6 +147,7 @@ def build_ticket_card_keyboard(
     ticket: Ticket,
     *,
     direct_enabled: bool = False,
+    ai_draft_enabled: bool = False,
 ) -> InlineKeyboardMarkup:
     """Build inline controls attached to the pinned card inside an admin topic."""
     rows: list[list[InlineKeyboardButton]] = []
@@ -174,15 +175,23 @@ def build_ticket_card_keyboard(
             ]
         )
 
-    if direct_enabled:
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text=t("btn.direct"),
-                    callback_data=TicketAction(action="direct", user_id=ticket.user_id).pack(),
-                )
-            ]
+    extra_row: list[InlineKeyboardButton] = []
+    if ai_draft_enabled:
+        extra_row.append(
+            InlineKeyboardButton(
+                text=t("btn.draft"),
+                callback_data=TicketAction(action="draft", user_id=ticket.user_id).pack(),
+            )
         )
+    if direct_enabled:
+        extra_row.append(
+            InlineKeyboardButton(
+                text=t("btn.direct"),
+                callback_data=TicketAction(action="direct", user_id=ticket.user_id).pack(),
+            )
+        )
+    if extra_row:
+        rows.append(extra_row)
 
     bottom_row: list[InlineKeyboardButton] = []
     if ticket.status == "closed":
