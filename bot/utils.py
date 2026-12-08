@@ -2,12 +2,23 @@ from __future__ import annotations
 
 import html
 import re
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal
 
 from bot.i18n import t
 
 if TYPE_CHECKING:
     from bot.database import ChannelPost, Ticket, TicketStatus
+
+PostButtonMode = Literal["none", "contact", "intent"]
+
+
+@dataclass
+class StartPayload:
+    intent: str | None = None  # order | ask | price | contact
+    post_id: int | None = None
+    channel_id: int | None = None
+    source: str | None = None  # e.g., site_korus
 
 # Telegram Forum Topic allowed icon_color values
 TOPIC_COLOR_BLUE = 0x6FB9F0
@@ -46,6 +57,112 @@ _VERIFY_LOCALE_KEYS: dict[str, str] = {
 
 _USERNAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{3,31}$")
 _START_PAYLOAD_RE = re.compile(r"^p_(\d+)_(\d+)$")
+_INTENT_POST_RE = re.compile(r"^(order|ask|price|contact)_(\d+)$")
+_INTENT_SOURCE_RE = re.compile(r"^(order|ask|price|contact)_([A-Za-z][A-Za-z0-9_-]{1,48})$")
+_SOURCE_ONLY_RE = re.compile(r"^(site_[A-Za-z0-9_-]{1,48})$")
+_HASHTAG_RE = re.compile(r"#([^\s#.,!?;:()\[\]{}\"'«»]+)", re.UNICODE)
+
+
+def extract_hashtags(text: str | None) -> set[str]:
+    """Return lowercase hashtags including leading '#' found in text."""
+    if not text:
+        return set()
+    return {f"#{m.group(1).lower()}" for m in _HASHTAG_RE.finditer(text)}
+
+
+def detect_post_button_mode(text: str | None) -> PostButtonMode:
+    """
+    Determine which buttons should be attached to a channel post based on hashtags:
+    - #nobuttons -> 'none' (do not edit post)
+    - #info or #навчання -> 'contact' (single button '💬 Зв'язатися')
+    - otherwise -> 'intent' (3 intent buttons: Замовити / Консультація / Ціни)
+    """
+    tags = extract_hashtags(text)
+    if "#nobuttons" in tags:
+        return "none"
+    if "#info" in tags or "#навчання" in tags:
+        return "contact"
+    return "intent"
+
+
+def parse_start_payload(payload: str | None) -> StartPayload:
+    """
+    Parse Telegram /start deep link payload into structured StartPayload.
+    Supported formats:
+      - order_123, ask_123, price_123, contact_123
+      - order_site_korus, ask_site_pressensa, ...
+      - site_korus, site_pressensa, site_tbtc
+      - legacy: p_<channel>_<post_id>
+    """
+    if not payload or not payload.strip():
+        return StartPayload()
+
+    raw = payload.strip()
+
+    legacy = decode_start_payload(raw)
+    if legacy is not None:
+        return StartPayload(intent="contact", channel_id=legacy[0], post_id=legacy[1])
+
+    m_post = _INTENT_POST_RE.match(raw)
+    if m_post:
+        return StartPayload(intent=m_post.group(1), post_id=int(m_post.group(2)))
+
+    m_src_intent = _INTENT_SOURCE_RE.match(raw)
+    if m_src_intent:
+        return StartPayload(intent=m_src_intent.group(1), source=m_src_intent.group(2))
+
+    m_src = _SOURCE_ONLY_RE.match(raw)
+    if m_src:
+        return StartPayload(source=m_src.group(1))
+
+    return StartPayload()
+
+
+def build_intent_deep_link(bot_username: str, intent: str, post_id: int) -> str:
+    return f"https://t.me/{bot_username}?start={intent}_{post_id}"
+
+
+def build_album_footer_html(
+    *,
+    bot_username: str,
+    post_id: int,
+    mode: PostButtonMode,
+    include_order: bool = True,
+    include_ask: bool = True,
+    include_price: bool = True,
+) -> tuple[str, int] | None:
+    """
+    Build HTML footer links and plain-text length for a media group album caption.
+    Returns (html_str, plain_len) or None if no links should be added.
+    """
+    if mode == "none":
+        return None
+
+    if mode == "contact":
+        label = t("post.btn_contact")
+        url = build_intent_deep_link(bot_username, "contact", post_id)
+        return f'<a href="{url}">{escape_html(label)}</a>', len(label)
+
+    parts_html: list[str] = []
+    parts_plain: list[str] = []
+    if include_order:
+        lbl = t("post.album_order")
+        parts_html.append(f'<a href="{build_intent_deep_link(bot_username, "order", post_id)}">{escape_html(lbl)}</a>')
+        parts_plain.append(lbl)
+    if include_ask:
+        lbl = t("post.album_ask")
+        parts_html.append(f'<a href="{build_intent_deep_link(bot_username, "ask", post_id)}">{escape_html(lbl)}</a>')
+        parts_plain.append(lbl)
+    if include_price:
+        lbl = t("post.album_price")
+        parts_html.append(f'<a href="{build_intent_deep_link(bot_username, "price", post_id)}">{escape_html(lbl)}</a>')
+        parts_plain.append(lbl)
+
+    if not parts_html:
+        return None
+
+    sep = " · "
+    return sep.join(parts_html), len(sep.join(parts_plain))
 
 
 def escape_html(text: str) -> str:

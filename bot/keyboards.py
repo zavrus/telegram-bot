@@ -10,7 +10,7 @@ from aiogram.types import (
 
 from bot.database import Ticket
 from bot.i18n import t
-from bot.utils import build_bot_deep_link
+from bot.utils import PostButtonMode, build_bot_deep_link, build_intent_deep_link
 
 
 class TicketAction(CallbackData, prefix="tk"):
@@ -66,6 +66,80 @@ def build_channel_contact_keyboard(
             rows.append(list(row))
 
     rows.append([InlineKeyboardButton(text=button_text, url=deep_link)])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def build_channel_intent_keyboard(
+    *,
+    bot_username: str,
+    post_id: int,
+    mode: PostButtonMode,
+    include_order: bool = True,
+    include_ask: bool = True,
+    include_price: bool = True,
+    existing_markup: InlineKeyboardMarkup | None = None,
+) -> InlineKeyboardMarkup | None:
+    """
+    Build intent-based inline buttons for a channel post:
+    - mode == 'none' (#nobuttons) -> returns None
+    - mode == 'contact' (#info / #навчання) -> 1 button '💬 Зв'язатися'
+    - mode == 'intent' -> up to 3 buttons (Замовити, Консультація, Ціни для фахівців)
+    Preserves existing rows and returns None if a link to this bot is already present.
+    """
+    if mode == "none":
+        return None
+
+    bot_url_prefix = f"https://t.me/{bot_username.lower()}"
+    rows: list[list[InlineKeyboardButton]] = []
+    if existing_markup and existing_markup.inline_keyboard:
+        for row in existing_markup.inline_keyboard:
+            for btn in row:
+                if btn.url and btn.url.lower().startswith(bot_url_prefix):
+                    return None
+            rows.append(list(row))
+
+    if mode == "contact":
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=t("post.btn_contact"),
+                    url=build_intent_deep_link(bot_username, "contact", post_id),
+                )
+            ]
+        )
+        return InlineKeyboardMarkup(inline_keyboard=rows)
+
+    top_row: list[InlineKeyboardButton] = []
+    if include_order:
+        top_row.append(
+            InlineKeyboardButton(
+                text=t("post.btn_order"),
+                url=build_intent_deep_link(bot_username, "order", post_id),
+            )
+        )
+    if include_ask:
+        top_row.append(
+            InlineKeyboardButton(
+                text=t("post.btn_ask"),
+                url=build_intent_deep_link(bot_username, "ask", post_id),
+            )
+        )
+    if top_row:
+        rows.append(top_row)
+
+    if include_price:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=t("post.btn_price"),
+                    url=build_intent_deep_link(bot_username, "price", post_id),
+                )
+            ]
+        )
+
+    if not top_row and not include_price:
+        return None
+
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

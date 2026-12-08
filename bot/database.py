@@ -30,6 +30,12 @@ class Ticket:
     is_banned: bool
     created_at: str
     updated_at: str
+    intent: str | None = None
+    brand: str | None = None
+    source: str | None = None
+    first_admin_reply_at: str | None = None
+    sla_notified: bool = False
+    last_user_message_at: str | None = None
 
 
 @dataclass
@@ -41,6 +47,8 @@ class ChannelPost:
     preview_text: str | None
     media_group_id: str | None
     created_at: str
+    has_buttons: bool = True
+    brand: str | None = None
 
 
 @dataclass
@@ -132,7 +140,28 @@ class Database:
         self._conn = await aiosqlite.connect(self._path)
         self._conn.row_factory = aiosqlite.Row
         await self._conn.executescript(SCHEMA_SQL)
+        await self._run_migrations()
         await self._conn.commit()
+
+    async def _get_table_columns(self, table_name: str) -> set[str]:
+        async with self.conn.execute(f"PRAGMA table_info({table_name})") as cursor:
+            rows = await cursor.fetchall()
+        return {str(row["name"]) for row in rows}
+
+    async def _ensure_column(self, table_name: str, col_name: str, col_def: str) -> None:
+        cols = await self._get_table_columns(table_name)
+        if col_name not in cols:
+            await self.conn.execute(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_def}")
+
+    async def _run_migrations(self) -> None:
+        await self._ensure_column("tickets", "intent", "TEXT")
+        await self._ensure_column("tickets", "brand", "TEXT")
+        await self._ensure_column("tickets", "source", "TEXT")
+        await self._ensure_column("tickets", "first_admin_reply_at", "TEXT")
+        await self._ensure_column("tickets", "sla_notified", "INTEGER NOT NULL DEFAULT 0")
+        await self._ensure_column("tickets", "last_user_message_at", "TEXT")
+        await self._ensure_column("channel_posts", "has_buttons", "INTEGER NOT NULL DEFAULT 1")
+        await self._ensure_column("channel_posts", "brand", "TEXT")
 
     async def close(self) -> None:
         if self._conn is not None:
@@ -147,6 +176,7 @@ class Database:
 
     @staticmethod
     def _row_to_ticket(row: aiosqlite.Row) -> Ticket:
+        keys = set(row.keys())
         return Ticket(
             user_id=row["user_id"],
             topic_id=row["topic_id"],
@@ -162,6 +192,12 @@ class Database:
             is_banned=bool(row["is_banned"]),
             created_at=row["created_at"],
             updated_at=row["updated_at"],
+            intent=row["intent"] if "intent" in keys else None,
+            brand=row["brand"] if "brand" in keys else None,
+            source=row["source"] if "source" in keys else None,
+            first_admin_reply_at=row["first_admin_reply_at"] if "first_admin_reply_at" in keys else None,
+            sla_notified=bool(row["sla_notified"]) if "sla_notified" in keys else False,
+            last_user_message_at=row["last_user_message_at"] if "last_user_message_at" in keys else None,
         )
 
     async def get_ticket_by_user(self, user_id: int) -> Ticket | None:
@@ -186,6 +222,9 @@ class Database:
         user_username: str | None,
         source_channel_id: int | None = None,
         source_post_id: int | None = None,
+        intent: str | None = None,
+        brand: str | None = None,
+        source: str | None = None,
     ) -> Ticket:
         now = _utc_now_iso()
         existing = await self.get_ticket_by_user(user_id)
@@ -194,9 +233,10 @@ class Database:
                 """
                 INSERT INTO tickets (
                     user_id, topic_id, card_message_id, user_full_name, user_username,
-                    status, source_channel_id, source_post_id, is_banned, created_at, updated_at
+                    status, source_channel_id, source_post_id, intent, brand, source,
+                    is_banned, created_at, updated_at
                 )
-                VALUES (?, NULL, NULL, ?, ?, 'new', ?, ?, 0, ?, ?)
+                VALUES (?, NULL, NULL, ?, ?, 'new', ?, ?, ?, ?, ?, 0, ?, ?)
                 """,
                 (
                     user_id,
@@ -204,6 +244,9 @@ class Database:
                     user_username,
                     source_channel_id,
                     source_post_id,
+                    intent,
+                    brand,
+                    source,
                     now,
                     now,
                 ),
@@ -215,6 +258,9 @@ class Database:
             new_src_post = (
                 source_post_id if source_post_id is not None else existing.source_post_id
             )
+            new_intent = intent if intent is not None else existing.intent
+            new_brand = brand if brand is not None else existing.brand
+            new_source = source if source is not None else existing.source
             await self.conn.execute(
                 """
                 UPDATE tickets
@@ -222,6 +268,9 @@ class Database:
                     user_username = ?,
                     source_channel_id = ?,
                     source_post_id = ?,
+                    intent = ?,
+                    brand = ?,
+                    source = ?,
                     updated_at = ?
                 WHERE user_id = ?
                 """,
@@ -230,6 +279,9 @@ class Database:
                     user_username,
                     new_src_channel,
                     new_src_post,
+                    new_intent,
+                    new_brand,
+                    new_source,
                     now,
                     user_id,
                 ),
@@ -332,15 +384,17 @@ class Database:
         channel_title: str | None,
         preview_text: str | None,
         media_group_id: str | None = None,
+        has_buttons: bool = True,
+        brand: str | None = None,
     ) -> None:
         now = _utc_now_iso()
         await self.conn.execute(
             """
             INSERT OR REPLACE INTO channel_posts (
                 channel_id, message_id, channel_username, channel_title,
-                preview_text, media_group_id, created_at
+                preview_text, media_group_id, has_buttons, brand, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 channel_id,
@@ -349,6 +403,8 @@ class Database:
                 channel_title,
                 preview_text,
                 media_group_id,
+                1 if has_buttons else 0,
+                brand,
                 now,
             ),
         )
@@ -376,6 +432,7 @@ class Database:
             row = await cursor.fetchone()
         if not row:
             return None
+        keys = set(row.keys())
         return ChannelPost(
             channel_id=row["channel_id"],
             message_id=row["message_id"],
@@ -384,6 +441,40 @@ class Database:
             preview_text=row["preview_text"],
             media_group_id=row["media_group_id"],
             created_at=row["created_at"],
+            has_buttons=bool(row["has_buttons"]) if "has_buttons" in keys else True,
+            brand=row["brand"] if "brand" in keys else None,
+        )
+
+    async def get_channel_post_by_id(
+        self, message_id: int, preferred_channel_id: int | None = None
+    ) -> ChannelPost | None:
+        if preferred_channel_id is not None:
+            post = await self.get_channel_post(preferred_channel_id, message_id)
+            if post is not None:
+                return post
+        async with self.conn.execute(
+            """
+            SELECT * FROM channel_posts
+            WHERE message_id = ?
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            (message_id,),
+        ) as cursor:
+            row = await cursor.fetchone()
+        if not row:
+            return None
+        keys = set(row.keys())
+        return ChannelPost(
+            channel_id=row["channel_id"],
+            message_id=row["message_id"],
+            channel_username=row["channel_username"],
+            channel_title=row["channel_title"],
+            preview_text=row["preview_text"],
+            media_group_id=row["media_group_id"],
+            created_at=row["created_at"],
+            has_buttons=bool(row["has_buttons"]) if "has_buttons" in keys else True,
+            brand=row["brand"] if "brand" in keys else None,
         )
 
     # --- Message reply mapping ---

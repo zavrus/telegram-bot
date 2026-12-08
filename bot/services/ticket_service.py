@@ -194,6 +194,9 @@ class TicketService:
         *,
         source_channel_id: int | None = None,
         source_post_id: int | None = None,
+        intent: str | None = None,
+        brand: str | None = None,
+        source: str | None = None,
     ) -> tuple[Ticket, bool, bool]:
         """
         Ensure a user has an active Forum Topic.
@@ -207,6 +210,9 @@ class TicketService:
                 user_username=user.username,
                 source_channel_id=source_channel_id,
                 source_post_id=source_post_id,
+                intent=intent,
+                brand=brand,
+                source=source,
             )
 
             if ticket.topic_id is None:

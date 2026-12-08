@@ -13,7 +13,13 @@ from bot.database import Database
 from bot.i18n import t
 from bot.keyboards import build_main_menu_keyboard
 from bot.services.ticket_service import TicketService
-from bot.utils import build_post_link, decode_start_payload, escape_html, format_intent_label, truncate_text
+from bot.utils import (
+    build_post_link,
+    escape_html,
+    format_intent_label,
+    parse_start_payload,
+    truncate_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -49,9 +55,25 @@ async def cmd_start(
     assert message.from_user is not None
     user = message.from_user
 
-    parsed = decode_start_payload(command.args)
-    src_channel_id = parsed[0] if parsed else None
-    src_post_id = parsed[1] if parsed else None
+    parsed = parse_start_payload(command.args)
+    src_post_id = parsed.post_id
+    src_channel_id = parsed.channel_id
+    post = None
+
+    if src_post_id is not None:
+        if src_channel_id is not None:
+            post = await db.get_channel_post(src_channel_id, src_post_id)
+        else:
+            post = await db.get_channel_post_by_id(
+                src_post_id, preferred_channel_id=settings.primary_channel_id
+            )
+            if post is not None:
+                src_channel_id = post.channel_id
+            else:
+                src_channel_id = settings.primary_channel_id
+
+    src_brand = post.brand if post else None
+    src_label = parsed.source or (t("source.channel") if src_post_id is not None else None)
 
     ticket = await db.upsert_user_profile(
         user_id=user.id,
@@ -59,13 +81,15 @@ async def cmd_start(
         user_username=user.username,
         source_channel_id=src_channel_id,
         source_post_id=src_post_id,
+        intent=parsed.intent,
+        brand=src_brand,
+        source=src_label,
     )
 
     if ticket.is_banned:
         return
 
     if ticket.topic_id is not None and src_channel_id is not None and src_post_id is not None:
-        post = await db.get_channel_post(src_channel_id, src_post_id)
         post_url = build_post_link(
             src_channel_id,
             src_post_id,
@@ -76,7 +100,7 @@ async def cmd_start(
                 "admin.from_post_notice",
                 url=post_url,
                 post_id=src_post_id,
-                intent=format_intent_label(None),
+                intent=format_intent_label(parsed.intent),
             )
         ]
         if post and post.preview_text:
@@ -92,17 +116,20 @@ async def cmd_start(
         except TelegramBadRequest as exc:
             logger.debug("Could not post source-post update to topic %s: %s", ticket.topic_id, exc)
 
+    menu_kb = build_main_menu_keyboard(
+        orders_enabled=settings.orders_enabled,
+        verify_enabled=settings.verify_enabled,
+    )
+
+    if parsed.intent in ("ask", "contact"):
+        await message.answer(t("ask.prompt"), reply_markup=menu_kb)
+        return
+
     greeting = t("start.welcome_from_post") if src_post_id is not None else t("start.welcome")
     if settings.direct_enabled:
         greeting = f"{greeting}\n\n<i>{t('start.direct_hint')}</i>"
 
-    await message.answer(
-        greeting,
-        reply_markup=build_main_menu_keyboard(
-            orders_enabled=settings.orders_enabled,
-            verify_enabled=settings.verify_enabled,
-        ),
-    )
+    await message.answer(greeting, reply_markup=menu_kb)
 
 
 @router.message(Command("direct"))

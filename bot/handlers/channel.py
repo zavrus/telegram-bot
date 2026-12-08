@@ -10,9 +10,8 @@ from aiogram.types import ContentType, Message
 
 from bot.config import Settings
 from bot.database import Database
-from bot.i18n import t
-from bot.keyboards import build_channel_contact_keyboard
-from bot.utils import build_bot_deep_link, escape_html, truncate_text
+from bot.keyboards import build_channel_intent_keyboard
+from bot.utils import build_album_footer_html, detect_post_button_mode, truncate_text
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +72,10 @@ async def handle_channel_post(
 
     raw_text = message.text or message.caption or ""
     preview = truncate_text(raw_text, 160) if raw_text else None
-    contact_label = t("post.btn_contact")
+    mode = detect_post_button_mode(raw_text)
+    include_order = settings.post_btn_order and settings.orders_enabled
+    include_ask = settings.post_btn_ask
+    include_price = settings.post_btn_price and settings.verify_enabled
 
     if message.media_group_id:
         mg_key = f"{message.chat.id}:{message.media_group_id}"
@@ -91,30 +93,41 @@ async def handle_channel_post(
                 channel_title=message.chat.title,
                 preview_text=preview,
                 media_group_id=message.media_group_id,
+                has_buttons=(mode != "none"),
             )
             _mark_media_group_seen(mg_key)
 
-            if not settings.album_caption_fallback:
+            if mode == "none" or not settings.album_caption_fallback:
                 return
 
-            deep_link = build_bot_deep_link(bot_username, message.chat.id, message.message_id)
+            footer = build_album_footer_html(
+                bot_username=bot_username,
+                post_id=message.message_id,
+                mode=mode,
+                include_order=include_order,
+                include_ask=include_ask,
+                include_price=include_price,
+            )
+            if footer is None:
+                return
+
+            footer_html, footer_plain_len = footer
             plain_caption = message.caption or ""
             existing_html = message.html_text if plain_caption else ""
             if f"t.me/{bot_username.lower()}" in existing_html.lower():
                 return
 
-            footer_plain_len = len(contact_label) + (2 if plain_caption else 0)
-            if len(plain_caption) + footer_plain_len > 1024:
+            extra_len = footer_plain_len + (2 if plain_caption else 0)
+            if len(plain_caption) + extra_len > 1024:
                 logger.warning(
-                    "Skipping album caption signature on %s/%s: caption too long (%d chars).",
+                    "Skipping album caption links on %s/%s: caption too long (%d chars).",
                     message.chat.id,
                     message.message_id,
                     len(plain_caption),
                 )
                 return
 
-            link_html = f'<a href="{deep_link}">{escape_html(contact_label)}</a>'
-            new_caption = f"{existing_html}\n\n{link_html}" if plain_caption else link_html
+            new_caption = f"{existing_html}\n\n{footer_html}" if plain_caption else footer_html
 
             try:
                 await bot.edit_message_caption(
@@ -139,13 +152,19 @@ async def handle_channel_post(
         channel_title=message.chat.title,
         preview_text=preview,
         media_group_id=None,
+        has_buttons=(mode != "none"),
     )
 
-    markup = build_channel_contact_keyboard(
+    if mode == "none":
+        return
+
+    markup = build_channel_intent_keyboard(
         bot_username=bot_username,
-        channel_id=message.chat.id,
-        message_id=message.message_id,
-        button_text=contact_label,
+        post_id=message.message_id,
+        mode=mode,
+        include_order=include_order,
+        include_ask=include_ask,
+        include_price=include_price,
         existing_markup=message.reply_markup,
     )
     if markup is None:
@@ -159,7 +178,7 @@ async def handle_channel_post(
         )
     except (TelegramBadRequest, TelegramForbiddenError) as exc:
         logger.warning(
-            "Failed to attach contact button to channel post %s/%s: %s",
+            "Failed to attach intent buttons to channel post %s/%s: %s",
             message.chat.id,
             message.message_id,
             exc,
