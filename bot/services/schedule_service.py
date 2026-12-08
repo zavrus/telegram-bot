@@ -14,8 +14,17 @@ from bot.i18n import t
 from bot.services.topics_service import ServiceTopicsManager
 
 if TYPE_CHECKING:
+    from bot.services.backup_service import BackupService
     from bot.services.novaposhta_service import NovaPoshtaClient
     from bot.services.order_service import OrderService
+
+
+def parse_clock_time(spec: str, default: time = time(3, 0)) -> time:
+    try:
+        hh, mm = (int(x) for x in spec.strip().split(":"))
+        return time(hh, mm)
+    except (ValueError, AttributeError):
+        return default
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +135,7 @@ class ScheduleService:
         *,
         np_client: NovaPoshtaClient | None = None,
         order_service: OrderService | None = None,
+        backup_service: BackupService | None = None,
         offhours_cooldown_hours: int = 6,
         sla_check_interval_seconds: int = 60,
     ) -> None:
@@ -134,11 +144,13 @@ class ScheduleService:
         self.topics_service = topics_service
         self.np_client = np_client
         self.order_service = order_service
+        self.backup_service = backup_service
         self.schedule = WorkSchedule(
             work_hours=settings.work_hours,
             work_days=settings.work_days,
             tz_name=settings.timezone,
         )
+        self._backup_time = parse_clock_time(settings.backup_time, default=time(3, 0))
         self._offhours_cooldown = timedelta(hours=offhours_cooldown_hours)
         self._sla_interval = sla_check_interval_seconds
         self._np_interval = timedelta(hours=max(1, settings.np_tracking_interval_hours))
@@ -289,12 +301,46 @@ class ScheduleService:
 
         return delivered_count
 
+    async def check_daily_backup_once(
+        self,
+        bot: Bot,
+        *,
+        now_utc: datetime | None = None,
+        force: bool = False,
+    ) -> bool:
+        """
+        Trigger daily compressed SQLite backup at `settings.backup_time` (default 03:00 Europe/Kyiv)
+        at most once per calendar day.
+        """
+        if self.backup_service is None or not self.settings.backup_enabled:
+            return False
+
+        now = now_utc or datetime.now(timezone.utc)
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        local = now.astimezone(self.schedule.tz)
+        today_str = local.date().isoformat()
+
+        if not force:
+            if local.time().replace(tzinfo=None) < self._backup_time:
+                return False
+            last_date = await self.db.get_setting("last_backup_date")
+            if last_date == today_str:
+                return False
+
+        result = await self.backup_service.run_backup(bot, now_utc=now)
+        if result is not None:
+            await self.db.set_setting("last_backup_date", today_str)
+            return True
+        return False
+
     async def _loop(self, bot: Bot) -> None:
         while True:
             try:
                 await asyncio.sleep(self._sla_interval)
                 await self.check_sla_once(bot)
                 await self.check_novaposhta_tracking_once(bot)
+                await self.check_daily_backup_once(bot)
             except asyncio.CancelledError:
                 break
             except Exception as exc:  # noqa: BLE001

@@ -21,6 +21,7 @@ from bot.database import Database
 from bot.fsm_storage import SQLiteFSMStorage
 from bot.handlers import register_routers
 from bot.i18n import get_locale_store, t
+from bot.services.backup_service import BackupService
 from bot.services.novaposhta_service import NovaPoshtaClient
 from bot.services.order_service import OrderService
 from bot.services.reserve_service import ReserveCopyService
@@ -57,6 +58,7 @@ async def _configure_bot_commands(bot: Bot, settings: Settings) -> None:
         BotCommand(command="setprice", description=t("commands.admin.setprice")),
         BotCommand(command="t", description=t("commands.admin.t")),
         BotCommand(command="templates", description=t("commands.admin.templates")),
+        BotCommand(command="backup", description=t("commands.admin.backup")),
         BotCommand(command="stats", description=t("commands.admin.stats")),
         BotCommand(command="status", description=t("commands.admin.status")),
         BotCommand(command="chatid", description=t("commands.admin.chatid")),
@@ -141,12 +143,14 @@ async def run_bot() -> None:
 
     np_client = NovaPoshtaClient(settings.nova_poshta_api_key)
     reserve_service = ReserveCopyService(settings=settings)
+    backup_service = BackupService(db=db, settings=settings, topics_service=topics_service)
     schedule_service = ScheduleService(
         db=db,
         settings=settings,
         topics_service=topics_service,
         np_client=np_client,
         order_service=order_service,
+        backup_service=backup_service,
     )
 
     @dp.errors()
@@ -174,6 +178,7 @@ async def run_bot() -> None:
         dp["schedule_service"] = schedule_service
         dp["np_client"] = np_client
         dp["reserve_service"] = reserve_service
+        dp["backup_service"] = backup_service
         dp["brand_registry"] = brand_registry
         dp["catalog"] = catalog
         dp["template_registry"] = template_registry
