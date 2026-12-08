@@ -21,6 +21,8 @@ def register_routers(dp: Dispatcher) -> None:
     dp.include_router(broadcast.router)
     dp.include_router(admin_general.router)
     dp.include_router(order_admin.router)
+    dp.include_router(user.entry_router)
+    dp.include_router(order.menu_router)
     dp.include_router(verify.router)
     dp.include_router(admin_topic.router)
     dp.include_router(cases.router)

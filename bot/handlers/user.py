@@ -30,6 +30,11 @@ from bot.utils import (
 
 logger = logging.getLogger(__name__)
 
+# High-priority router for /start and /help so they always work even mid-FSM dialog
+entry_router = Router(name="user_entry")
+entry_router.message.filter(F.chat.type == ChatType.PRIVATE)
+
+# Catch-all private message relay router (registered AFTER FSM routers)
 router = Router(name="user")
 router.message.filter(F.chat.type == ChatType.PRIVATE)
 
@@ -50,7 +55,7 @@ _USER_RELAYABLE_TYPES = {
 }
 
 
-@router.message(CommandStart())
+@entry_router.message(CommandStart())
 async def cmd_start(
     message: Message,
     command: CommandObject,
@@ -96,18 +101,8 @@ async def cmd_start(
         source=src_label,
     )
 
-    ticket = await db.upsert_user_profile(
-        user_id=user.id,
-        user_full_name=user.full_name,
-        user_username=user.username,
-        source_channel_id=src_channel_id,
-        source_post_id=src_post_id,
-        intent=parsed.intent,
-        brand=src_brand,
-        source=src_label,
-    )
-
-    if ticket.is_banned:
+    existing = await db.get_ticket_by_user(user.id)
+    if existing and existing.is_banned:
         return
 
     if src_post_id is not None:
@@ -118,46 +113,81 @@ async def cmd_start(
             intent=parsed.intent,
         )
 
-    if ticket.topic_id is not None and src_channel_id is not None and src_post_id is not None:
-        post_url = build_post_link(
-            src_channel_id,
-            src_post_id,
-            post.channel_username if post else None,
+    has_actionable_entry = (
+        src_post_id is not None
+        or parsed.intent is not None
+        or parsed.source is not None
+    )
+
+    if has_actionable_entry:
+        # Immediately create (or reopen/update) client Forum Topic & notify 🔔 Нові
+        ticket, created_now, _ = await ticket_service.ensure_topic(
+            bot,
+            user,
+            source_channel_id=src_channel_id,
+            source_post_id=src_post_id,
+            intent=parsed.intent,
+            brand=src_brand,
+            source=src_label,
         )
-        note_lines = [
-            t(
-                "admin.from_post_notice",
-                url=post_url,
-                post_id=src_post_id,
-                intent=format_intent_label(parsed.intent),
-            )
-        ]
-        if post and post.preview_text:
-            note_lines.append(f"<i>«{escape_html(truncate_text(post.preview_text, 120))}»</i>")
-        try:
-            await bot.send_message(
-                chat_id=settings.admin_group_id,
-                message_thread_id=ticket.topic_id,
-                text="\n".join(note_lines),
-                disable_web_page_preview=True,
-            )
-            await ticket_service.refresh_card_and_topic(bot, ticket)
-        except TelegramBadRequest as exc:
-            logger.debug("Could not post source-post update to topic %s: %s", ticket.topic_id, exc)
-    elif ticket.topic_id is not None and parsed.source:
-        try:
-            await bot.send_message(
-                chat_id=settings.admin_group_id,
-                message_thread_id=ticket.topic_id,
-                text=t(
-                    "admin.from_source_notice",
-                    source=format_source_label(parsed.source),
-                    intent=format_intent_label(parsed.intent),
-                ),
-            )
-            await ticket_service.refresh_card_and_topic(bot, ticket)
-        except TelegramBadRequest as exc:
-            logger.debug("Could not post source update to topic %s: %s", ticket.topic_id, exc)
+        if not created_now and ticket.topic_id is not None:
+            if src_channel_id is not None and src_post_id is not None:
+                post_url = build_post_link(
+                    src_channel_id,
+                    src_post_id,
+                    post.channel_username if post else None,
+                )
+                note_lines = [
+                    t(
+                        "admin.from_post_notice",
+                        url=post_url,
+                        post_id=src_post_id,
+                        intent=format_intent_label(parsed.intent),
+                    )
+                ]
+                if post and post.preview_text:
+                    note_lines.append(
+                        f"<i>«{escape_html(truncate_text(post.preview_text, 120))}»</i>"
+                    )
+                try:
+                    await bot.send_message(
+                        chat_id=settings.admin_group_id,
+                        message_thread_id=ticket.topic_id,
+                        text="\n".join(note_lines),
+                        disable_web_page_preview=True,
+                    )
+                    await ticket_service.refresh_card_and_topic(bot, ticket)
+                except TelegramBadRequest as exc:
+                    logger.debug(
+                        "Could not post source-post update to topic %s: %s", ticket.topic_id, exc
+                    )
+            elif parsed.source:
+                try:
+                    await bot.send_message(
+                        chat_id=settings.admin_group_id,
+                        message_thread_id=ticket.topic_id,
+                        text=t(
+                            "admin.from_source_notice",
+                            source=format_source_label(parsed.source),
+                            intent=format_intent_label(parsed.intent),
+                        ),
+                    )
+                    await ticket_service.refresh_card_and_topic(bot, ticket)
+                except TelegramBadRequest as exc:
+                    logger.debug(
+                        "Could not post source update to topic %s: %s", ticket.topic_id, exc
+                    )
+    else:
+        await db.upsert_user_profile(
+            user_id=user.id,
+            user_full_name=user.full_name,
+            user_username=user.username,
+            source_channel_id=src_channel_id,
+            source_post_id=src_post_id,
+            intent=parsed.intent,
+            brand=src_brand,
+            source=src_label,
+        )
 
     menu_kb = build_main_menu_keyboard(
         orders_enabled=settings.orders_enabled,
@@ -168,9 +198,11 @@ async def cmd_start(
         await start_order_flow(
             message,
             state,
+            bot,
             settings,
             db,
             catalog,
+            ticket_service,
             post_id=src_post_id,
             channel_id=src_channel_id,
             brand=src_brand,
@@ -187,6 +219,7 @@ async def cmd_start(
             settings,
             db,
             verify_service,
+            ticket_service,
             brand=src_brand,
         )
         return
@@ -202,7 +235,7 @@ async def cmd_start(
     await message.answer(greeting, reply_markup=menu_kb)
 
 
-@router.message(Command("direct"))
+@entry_router.message(Command("direct"))
 async def cmd_user_direct(
     message: Message,
     bot: Bot,
@@ -219,8 +252,9 @@ async def cmd_user_direct(
     await message.answer(t("direct.user_requested"))
 
 
-@router.message(Command("help"))
-async def cmd_user_help(message: Message, settings: Settings) -> None:
+@entry_router.message(Command("help"))
+async def cmd_user_help(message: Message, state: FSMContext, settings: Settings) -> None:
+    await state.clear()
     await message.answer(
         t("help.user"),
         reply_markup=build_main_menu_keyboard(
@@ -230,8 +264,20 @@ async def cmd_user_help(message: Message, settings: Settings) -> None:
     )
 
 
-@router.message(F.text.func(lambda text: text == t("menu.ask")))
-async def handle_menu_ask(message: Message) -> None:
+@entry_router.message(F.text.func(lambda text: text == t("menu.ask")))
+async def handle_menu_ask(
+    message: Message,
+    state: FSMContext,
+    bot: Bot,
+    db: Database,
+    ticket_service: TicketService,
+) -> None:
+    assert message.from_user is not None
+    await state.clear()
+    existing = await db.get_ticket_by_user(message.from_user.id)
+    if existing and existing.is_banned:
+        return
+    await ticket_service.ensure_topic(bot, message.from_user, intent="ask")
     await message.answer(t("ask.prompt"))
 
 

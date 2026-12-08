@@ -30,6 +30,7 @@ from bot.services.order_service import (
     format_order_status,
     format_order_summary,
 )
+from bot.services.ticket_service import TicketService
 from bot.utils import (
     build_novaposhta_tracking_url,
     escape_html,
@@ -38,6 +39,9 @@ from bot.utils import (
 )
 
 logger = logging.getLogger(__name__)
+
+menu_router = Router(name="order_menu")
+menu_router.message.filter(F.chat.type == ChatType.PRIVATE)
 
 router = Router(name="order")
 router.message.filter(F.chat.type == ChatType.PRIVATE)
@@ -282,9 +286,11 @@ async def _show_summary(
 async def start_order_flow(
     message: Message,
     state: FSMContext,
+    bot: Bot,
     settings: Settings,
     db: Database,
     catalog: Catalog,
+    ticket_service: TicketService,
     *,
     post_id: int | None = None,
     channel_id: int | None = None,
@@ -298,6 +304,19 @@ async def start_order_flow(
         return
 
     assert message.from_user is not None
+    existing = await db.get_ticket_by_user(message.from_user.id)
+    if existing and existing.is_banned:
+        return
+
+    await ticket_service.ensure_topic(
+        bot,
+        message.from_user,
+        source_channel_id=channel_id,
+        source_post_id=post_id,
+        intent="order",
+        brand=brand,
+        source=source,
+    )
     await state.clear()
 
     matched_product = catalog.match_product_in_text(post_excerpt, brand=brand) if post_excerpt else None
@@ -345,35 +364,41 @@ async def start_order_flow(
     await _show_brands(message, state, catalog)
 
 
-@router.message(Command("order"))
+@menu_router.message(Command("order"))
 async def cmd_order(
     message: Message,
     state: FSMContext,
+    bot: Bot,
     settings: Settings,
     db: Database,
     catalog: Catalog,
+    ticket_service: TicketService,
 ) -> None:
-    await start_order_flow(message, state, settings, db, catalog)
+    await start_order_flow(message, state, bot, settings, db, catalog, ticket_service)
 
 
-@router.message(F.text.func(lambda text: text == t("menu.order")))
+@menu_router.message(F.text.func(lambda text: text == t("menu.order")))
 async def menu_order(
     message: Message,
     state: FSMContext,
+    bot: Bot,
     settings: Settings,
     db: Database,
     catalog: Catalog,
+    ticket_service: TicketService,
 ) -> None:
-    await start_order_flow(message, state, settings, db, catalog)
+    await start_order_flow(message, state, bot, settings, db, catalog, ticket_service)
 
 
 @router.callback_query(F.data.startswith("ordw:repeat:"))
 async def cb_repeat_order(
     callback: CallbackQuery,
     state: FSMContext,
+    bot: Bot,
     settings: Settings,
     db: Database,
     catalog: Catalog,
+    ticket_service: TicketService,
 ) -> None:
     if not settings.orders_enabled:
         await callback.answer(t("order.disabled"), show_alert=True)
@@ -384,7 +409,9 @@ async def cb_repeat_order(
     order = await db.get_order(order_id)
     if order is None or order.user_id != callback.from_user.id:
         if callback.message:
-            await start_order_flow(callback.message, state, settings, db, catalog)
+            await start_order_flow(
+                callback.message, state, bot, settings, db, catalog, ticket_service
+            )
         return
 
     matched = catalog.match_product_in_text(order.product, brand=order.brand)
@@ -992,15 +1019,17 @@ async def _render_client_orders(
     await message.answer("\n".join(lines), reply_markup=kb, disable_web_page_preview=True)
 
 
-@router.message(Command("orders"))
-async def cmd_orders(message: Message, db: Database) -> None:
+@menu_router.message(Command("orders"))
+async def cmd_orders(message: Message, state: FSMContext, db: Database) -> None:
     assert message.from_user is not None
+    await state.clear()
     await _render_client_orders(message, db, message.from_user.id)
 
 
-@router.message(F.text.func(lambda text: text == t("menu.orders")))
-async def menu_orders(message: Message, db: Database) -> None:
+@menu_router.message(F.text.func(lambda text: text == t("menu.orders")))
+async def menu_orders(message: Message, state: FSMContext, db: Database) -> None:
     assert message.from_user is not None
+    await state.clear()
     await _render_client_orders(message, db, message.from_user.id)
 
 

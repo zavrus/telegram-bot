@@ -21,6 +21,7 @@ from bot.config import Settings
 from bot.database import Database
 from bot.i18n import t
 from bot.keyboards import build_main_menu_keyboard
+from bot.services.ticket_service import TicketService
 from bot.services.verify_service import VerifyAction, VerifyService
 from bot.utils import escape_html, format_person_label
 
@@ -74,6 +75,7 @@ async def handle_price_or_verify_entry(
     settings: Settings,
     db: Database,
     verify_service: VerifyService,
+    ticket_service: TicketService,
     *,
     brand: str | None = None,
 ) -> None:
@@ -84,6 +86,16 @@ async def handle_price_or_verify_entry(
 
     assert message.from_user is not None
     user_id = message.from_user.id
+    existing = await db.get_ticket_by_user(user_id)
+    if existing and existing.is_banned:
+        return
+
+    await ticket_service.ensure_topic(
+        bot,
+        message.from_user,
+        intent="price",
+        brand=brand,
+    )
     profile = await db.get_user(user_id)
 
     if profile and profile.verify_status == "approved":
@@ -108,8 +120,11 @@ async def cmd_price(
     settings: Settings,
     db: Database,
     verify_service: VerifyService,
+    ticket_service: TicketService,
 ) -> None:
-    await handle_price_or_verify_entry(message, state, bot, settings, db, verify_service)
+    await handle_price_or_verify_entry(
+        message, state, bot, settings, db, verify_service, ticket_service
+    )
 
 
 @router.message(
@@ -123,8 +138,11 @@ async def menu_price(
     settings: Settings,
     db: Database,
     verify_service: VerifyService,
+    ticket_service: TicketService,
 ) -> None:
-    await handle_price_or_verify_entry(message, state, bot, settings, db, verify_service)
+    await handle_price_or_verify_entry(
+        message, state, bot, settings, db, verify_service, ticket_service
+    )
 
 
 @router.callback_query(F.message.chat.type == ChatType.PRIVATE, F.data == "ver:start")

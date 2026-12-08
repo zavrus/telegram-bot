@@ -170,6 +170,99 @@ class IntentTicketCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Намір: Замовлення", card)
         self.assertIn("https://t.me/korus_pro/101", card)
 
+    async def test_clicking_order_button_immediately_creates_topic_and_notifies_new(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+
+        from aiogram.filters import CommandObject
+        from aiogram.types import User
+
+        from bot.catalog import BrandRegistry, Catalog
+        from bot.config import Settings
+        from bot.handlers.user import cmd_start
+        from bot.services.ticket_service import TicketService
+        from bot.services.topics_service import ServiceTopicsManager
+        from bot.services.verify_service import VerifyService
+
+        settings = Settings(
+            bot_token="123:test",
+            admin_group_id=-100999,
+            channel_ids=frozenset({-100777}),
+            reserve_channel_id=None,
+            topic_new_id=101,
+            topic_orders_id=202,
+            topic_verify_id=303,
+            topic_system_id=404,
+            work_hours="09:00-19:00",
+            work_days="1-5",
+            timezone="Europe/Kyiv",
+            sla_minutes=30,
+            direct_enabled=False,
+            orders_enabled=True,
+            verify_enabled=True,
+            reserve_copy_enabled=False,
+            nova_poshta_api_key="",
+            post_btn_order=True,
+            post_btn_ask=True,
+            post_btn_price=True,
+            album_caption_fallback=True,
+            auto_sign_channel_posts=True,
+            allowed_admin_ids=frozenset(),
+            auto_claim_on_reply=True,
+            database_path=Path(self._tmp.name) / "test.db",
+            locale_path=Path("locales/uk.yaml"),
+            brands_path=Path("config/brands.yaml"),
+            catalog_path=Path("config/catalog.yaml"),
+            log_level="INFO",
+        )
+        await self.db.save_channel_post(
+            channel_id=-100777,
+            message_id=250,
+            channel_username="korus_pro",
+            channel_title="Korus Pro",
+            preview_text="Vector PN Premium для клінік #vector",
+            brand="Vector",
+            has_buttons=True,
+        )
+
+        topics_svc = ServiceTopicsManager(self.db, settings)
+        ticket_svc = TicketService(self.db, settings, topics_service=topics_svc)
+        catalog = Catalog()
+        verify_svc = VerifyService(self.db, settings, catalog, ticket_svc, topics_svc)
+
+        bot = AsyncMock()
+        bot.create_forum_topic.return_value = SimpleNamespace(message_thread_id=888)
+        bot.send_message.return_value = SimpleNamespace(message_id=889)
+
+        msg = AsyncMock()
+        msg.from_user = User(id=5555, is_bot=False, first_name="Оксана", username="oksana_doc")
+        state = AsyncMock()
+
+        await cmd_start(
+            message=msg,
+            command=CommandObject(prefix="/", command="start", args="order_250"),
+            state=state,
+            bot=bot,
+            settings=settings,
+            db=self.db,
+            ticket_service=ticket_svc,
+            verify_service=verify_svc,
+            brand_registry=BrandRegistry(),
+            catalog=catalog,
+        )
+
+        bot.create_forum_topic.assert_awaited_once()
+        ticket = await self.db.get_ticket_by_user(5555)
+        self.assertIsNotNone(ticket)
+        assert ticket is not None
+        self.assertEqual(ticket.topic_id, 888)
+        self.assertEqual(ticket.intent, "order")
+        self.assertEqual(ticket.brand, "Vector")
+        # Both pinned card (thread 888) and 🔔 Нові alert (thread 101) were sent!
+        sent_threads = [c.kwargs.get("message_thread_id") for c in bot.send_message.await_args_list]
+        self.assertIn(888, sent_threads)
+        self.assertIn(101, sent_threads)
+
 
 if __name__ == "__main__":
     unittest.main()
