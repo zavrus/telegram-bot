@@ -1547,6 +1547,87 @@ class Database:
         )
         await self.conn.commit()
 
+    # --- Broadcast segmentation & opt-out (3.3) ---
+
+    async def set_broadcast_opt_out(self, user_id: int, opt_out: bool) -> None:
+        now = _utc_now_iso()
+        await self.conn.execute(
+            """
+            INSERT INTO users (user_id, broadcast_opt_out, created_at, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                broadcast_opt_out = excluded.broadcast_opt_out,
+                updated_at = excluded.updated_at
+            """,
+            (user_id, 1 if opt_out else 0, now, now),
+        )
+        await self.conn.commit()
+
+    async def query_broadcast_recipients(
+        self,
+        *,
+        brand: str | None = None,
+        city: str | None = None,
+        verified_only: bool = False,
+    ) -> list[int]:
+        """
+        Return positive Telegram user IDs matching segment criteria,
+        excluding banned users and users with broadcast_opt_out = 1.
+        """
+        sql = """
+            SELECT DISTINCT uid FROM (
+                SELECT user_id AS uid FROM users WHERE user_id > 0
+                UNION
+                SELECT user_id AS uid FROM tickets WHERE user_id > 0
+            ) base
+            LEFT JOIN users u ON u.user_id = base.uid
+            LEFT JOIN tickets tk ON tk.user_id = base.uid
+            WHERE COALESCE(u.broadcast_opt_out, 0) = 0
+              AND COALESCE(tk.is_banned, 0) = 0
+        """
+        params: list[object] = []
+
+        if verified_only:
+            sql += " AND u.verify_status = 'approved'"
+
+        if brand:
+            sql += """
+              AND (
+                  LOWER(COALESCE(tk.brand, '')) = LOWER(?)
+                  OR EXISTS (
+                      SELECT 1 FROM orders o
+                      WHERE o.user_id = base.uid AND LOWER(COALESCE(o.brand, '')) = LOWER(?)
+                  )
+              )
+            """
+            params.extend([brand.strip(), brand.strip()])
+
+        if city:
+            city_needle = city.strip().lower()
+            # Filter in Python for reliable Unicode case-folding (SQLite LOWER() is ASCII-only)
+            async with self.conn.execute(sql, tuple(params)) as cursor:
+                candidate_ids = [int(r["uid"]) for r in await cursor.fetchall()]
+            if not candidate_ids:
+                return []
+            placeholders = ",".join("?" for _ in candidate_ids)
+            async with self.conn.execute(
+                f"SELECT user_id, city, last_delivery FROM users WHERE user_id IN ({placeholders})",
+                tuple(candidate_ids),
+            ) as cursor:
+                rows = await cursor.fetchall()
+            matched: list[int] = []
+            for row in rows:
+                c_val = str(row["city"] or "").lower()
+                d_val = str(row["last_delivery"] or "").lower()
+                if city_needle in c_val or city_needle in d_val:
+                    matched.append(int(row["user_id"]))
+            return sorted(set(matched))
+
+        sql += " ORDER BY uid ASC"
+        async with self.conn.execute(sql, tuple(params)) as cursor:
+            rows = await cursor.fetchall()
+        return [int(r["uid"]) for r in rows]
+
     async def create_case(
         self,
         *,

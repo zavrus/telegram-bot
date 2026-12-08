@@ -2,12 +2,23 @@ from __future__ import annotations
 
 from aiogram import Dispatcher
 
-from bot.handlers import admin_general, admin_topic, cases, channel, order, order_admin, user, verify
+from bot.handlers import (
+    admin_general,
+    admin_topic,
+    broadcast,
+    cases,
+    channel,
+    order,
+    order_admin,
+    user,
+    verify,
+)
 
 
 def register_routers(dp: Dispatcher) -> None:
     """Register all routers in priority order."""
     dp.include_router(channel.router)
+    dp.include_router(broadcast.router)
     dp.include_router(admin_general.router)
     dp.include_router(order_admin.router)
     dp.include_router(verify.router)
