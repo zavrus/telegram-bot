@@ -22,6 +22,7 @@ from bot.handlers import register_routers
 from bot.i18n import get_locale_store, t
 from bot.services.order_service import OrderService
 from bot.services.ticket_service import TicketService
+from bot.services.verify_service import VerifyService
 
 logger = logging.getLogger(__name__)
 
@@ -111,10 +112,16 @@ async def run_bot() -> None:
     storage = SQLiteFSMStorage(db=db, ttl_hours=24)
     dp = Dispatcher(storage=storage)
 
-    ticket_service = TicketService(db=db, settings=settings)
-    order_service = OrderService(db=db, settings=settings, ticket_service=ticket_service)
     brand_registry = BrandRegistry(settings.brands_path)
     catalog = Catalog(settings.catalog_path)
+    ticket_service = TicketService(db=db, settings=settings)
+    order_service = OrderService(db=db, settings=settings, ticket_service=ticket_service)
+    verify_service = VerifyService(
+        db=db,
+        settings=settings,
+        catalog=catalog,
+        ticket_service=ticket_service,
+    )
 
     try:
         me = await bot.get_me()
@@ -127,6 +134,7 @@ async def run_bot() -> None:
         dp["db"] = db
         dp["ticket_service"] = ticket_service
         dp["order_service"] = order_service
+        dp["verify_service"] = verify_service
         dp["brand_registry"] = brand_registry
         dp["catalog"] = catalog
         dp["bot_username"] = me.username

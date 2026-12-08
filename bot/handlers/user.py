@@ -13,9 +13,11 @@ from bot.catalog import BrandRegistry, Catalog
 from bot.config import Settings
 from bot.database import Database
 from bot.handlers.order import start_order_flow
+from bot.handlers.verify import handle_price_or_verify_entry
 from bot.i18n import t
 from bot.keyboards import build_main_menu_keyboard
 from bot.services.ticket_service import TicketService
+from bot.services.verify_service import VerifyService
 from bot.utils import (
     build_post_link,
     escape_html,
@@ -55,6 +57,7 @@ async def cmd_start(
     settings: Settings,
     db: Database,
     ticket_service: TicketService,
+    verify_service: VerifyService,
     brand_registry: BrandRegistry,
     catalog: Catalog,
 ) -> None:
@@ -149,6 +152,18 @@ async def cmd_start(
             brand=src_brand,
             source=src_label,
             post_excerpt=post.preview_text if post else None,
+        )
+        return
+
+    if parsed.intent == "price":
+        await handle_price_or_verify_entry(
+            message,
+            state,
+            bot,
+            settings,
+            db,
+            verify_service,
+            brand=src_brand,
         )
         return
 
