@@ -156,3 +156,10 @@ class Catalog:
             if prod.name.lower() in haystack:
                 return prod
         return None
+
+    def get_cycle_days(self, product_name: str, brand: str | None = None) -> int | None:
+        """Return repeat-order cycle in days for a catalog product, if configured."""
+        prod = self.match_product_in_text(product_name, brand=brand)
+        if prod is None and brand is not None:
+            prod = self.match_product_in_text(product_name, brand=None)
+        return prod.cycle_days if prod else None

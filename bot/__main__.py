@@ -151,6 +151,7 @@ async def run_bot() -> None:
         np_client=np_client,
         order_service=order_service,
         backup_service=backup_service,
+        catalog=catalog,
     )
 
     @dp.errors()

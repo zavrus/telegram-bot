@@ -400,3 +400,8 @@ cases:
   card_caption: "\n<b>Опис:</b> {caption}"
   consent_yes_badge: "✅ Згода на публікацію надана"
   consent_no_badge: "🔒 Тільки для внутрішнього використання"
+
+reorder:
+  reminder: "Вітаємо! Минуло {days} дн. після вашого замовлення <b>{product}</b> — можливо, час поповнити запаси? 🔄"
+  btn_repeat: "🔄 Повторити замовлення"
+  started: "Повторюємо замовлення: <b>{product}</b>."

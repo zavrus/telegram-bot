@@ -1504,6 +1504,49 @@ class Database:
         )
         await self.conn.commit()
 
+    async def list_orders_pending_reorder_reminder(self) -> list[Order]:
+        async with self.conn.execute(
+            """
+            SELECT * FROM orders
+            WHERE status = 'delivered'
+              AND delivered_at IS NOT NULL
+              AND reorder_reminded_at IS NULL
+            ORDER BY seq ASC
+            """
+        ) as cursor:
+            rows = await cursor.fetchall()
+        return [self._row_to_order(r) for r in rows]
+
+    async def has_newer_order_for_product(
+        self,
+        *,
+        user_id: int,
+        product: str,
+        since_iso: str,
+        exclude_order_id: str,
+    ) -> bool:
+        async with self.conn.execute(
+            """
+            SELECT 1 FROM orders
+            WHERE user_id = ?
+              AND LOWER(product) = LOWER(?)
+              AND id != ?
+              AND status != 'cancelled'
+              AND created_at > ?
+            LIMIT 1
+            """,
+            (user_id, product, exclude_order_id, since_iso),
+        ) as cursor:
+            return (await cursor.fetchone()) is not None
+
+    async def mark_order_reorder_reminded(self, order_id: str, ts_iso: str | None = None) -> None:
+        ts = ts_iso or _utc_now_iso()
+        await self.conn.execute(
+            "UPDATE orders SET reorder_reminded_at = ?, updated_at = ? WHERE id = ?",
+            (ts, ts, order_id),
+        )
+        await self.conn.commit()
+
     async def create_case(
         self,
         *,

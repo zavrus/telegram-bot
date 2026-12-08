@@ -367,6 +367,45 @@ async def menu_order(
     await start_order_flow(message, state, settings, db, catalog)
 
 
+@router.callback_query(F.data.startswith("ordw:repeat:"))
+async def cb_repeat_order(
+    callback: CallbackQuery,
+    state: FSMContext,
+    settings: Settings,
+    db: Database,
+    catalog: Catalog,
+) -> None:
+    if not settings.orders_enabled:
+        await callback.answer(t("order.disabled"), show_alert=True)
+        return
+    await callback.answer()
+    assert callback.data is not None
+    order_id = callback.data.split("ordw:repeat:", 1)[1]
+    order = await db.get_order(order_id)
+    if order is None or order.user_id != callback.from_user.id:
+        if callback.message:
+            await start_order_flow(callback.message, state, settings, db, catalog)
+        return
+
+    matched = catalog.match_product_in_text(order.product, brand=order.brand)
+    await state.clear()
+    await state.set_data(
+        {
+            "post_id": order.post_id,
+            "channel_id": None,
+            "brand": order.brand or (matched.brand if matched else None),
+            "product_code": matched.code if matched else None,
+            "product_name": order.product,
+            "source": "repeat_reminder",
+            "from_post_confirmed": False,
+        }
+    )
+    if callback.message:
+        await callback.message.edit_reply_markup(reply_markup=None)
+        await callback.message.answer(t("reorder.started", product=escape_html(order.product)))
+        await _show_qty(callback.message, state, edit=False)
+
+
 # --- Cancel / Back handlers across all steps ---
 
 

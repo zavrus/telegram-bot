@@ -16,6 +16,7 @@ from bot.services.topics_service import ServiceTopicsManager
 from bot.utils import escape_html
 
 if TYPE_CHECKING:
+    from bot.catalog import Catalog
     from bot.services.backup_service import BackupService
     from bot.services.novaposhta_service import NovaPoshtaClient
     from bot.services.order_service import OrderService
@@ -138,6 +139,7 @@ class ScheduleService:
         np_client: NovaPoshtaClient | None = None,
         order_service: OrderService | None = None,
         backup_service: BackupService | None = None,
+        catalog: Catalog | None = None,
         offhours_cooldown_hours: int = 6,
         sla_check_interval_seconds: int = 60,
     ) -> None:
@@ -147,6 +149,7 @@ class ScheduleService:
         self.np_client = np_client
         self.order_service = order_service
         self.backup_service = backup_service
+        self.catalog = catalog
         self.schedule = WorkSchedule(
             work_hours=settings.work_hours,
             work_days=settings.work_days,
@@ -399,6 +402,87 @@ class ScheduleService:
                 )
         return sent_count
 
+    async def check_reorder_reminders_once(
+        self,
+        bot: Bot,
+        *,
+        now_utc: datetime | None = None,
+    ) -> int:
+        """
+        Send repeat-order reminders based on each product's `cycle_days` in config/catalog.yaml.
+        Skips clients who already reordered the same product after delivery.
+        """
+        if not self.settings.reorder_reminders_enabled or self.catalog is None:
+            return 0
+
+        now = now_utc or datetime.now(timezone.utc)
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+
+        candidates = await self.db.list_orders_pending_reorder_reminder()
+        sent_count = 0
+        for order in candidates:
+            if not order.delivered_at:
+                continue
+            cycle_days = self.catalog.get_cycle_days(order.product, brand=order.brand)
+            if not cycle_days or cycle_days <= 0:
+                continue
+            try:
+                delivered_dt = datetime.fromisoformat(order.delivered_at)
+                if delivered_dt.tzinfo is None:
+                    delivered_dt = delivered_dt.replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+
+            if (now - delivered_dt) < timedelta(days=cycle_days):
+                continue
+
+            already_reordered = await self.db.has_newer_order_for_product(
+                user_id=order.user_id,
+                product=order.product,
+                since_iso=order.delivered_at,
+                exclude_order_id=order.id,
+            )
+            if already_reordered:
+                await self.db.mark_order_reorder_reminded(
+                    order.id, ts_iso=now.isoformat(timespec="seconds")
+                )
+                continue
+
+            kb = InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [
+                        InlineKeyboardButton(
+                            text=t("reorder.btn_repeat"),
+                            callback_data=f"ordw:repeat:{order.id}",
+                        )
+                    ]
+                ]
+            )
+            try:
+                await bot.send_message(
+                    chat_id=order.user_id,
+                    text=t(
+                        "reorder.reminder",
+                        days=cycle_days,
+                        product=escape_html(order.product),
+                    ),
+                    reply_markup=kb,
+                )
+                sent_count += 1
+            except Exception as exc:  # noqa: BLE001
+                logger.debug(
+                    "Could not send reorder reminder to user %s for %s: %s",
+                    order.user_id,
+                    order.id,
+                    exc,
+                )
+            await self.db.mark_order_reorder_reminded(
+                order.id, ts_iso=now.isoformat(timespec="seconds")
+            )
+
+        return sent_count
+
     async def _loop(self, bot: Bot) -> None:
         while True:
             try:
@@ -407,6 +491,7 @@ class ScheduleService:
                 await self.check_novaposhta_tracking_once(bot)
                 await self.check_daily_backup_once(bot)
                 await self.check_case_followups_once(bot)
+                await self.check_reorder_reminders_once(bot)
             except asyncio.CancelledError:
                 break
             except Exception as exc:  # noqa: BLE001
