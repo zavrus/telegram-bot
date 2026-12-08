@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from aiogram import Dispatcher
 
-from bot.handlers import admin_general, admin_topic, channel, order, order_admin, user, verify
+from bot.handlers import admin_general, admin_topic, cases, channel, order, order_admin, user, verify
 
 
 def register_routers(dp: Dispatcher) -> None:
@@ -12,5 +12,6 @@ def register_routers(dp: Dispatcher) -> None:
     dp.include_router(order_admin.router)
     dp.include_router(verify.router)
     dp.include_router(admin_topic.router)
+    dp.include_router(cases.router)
     dp.include_router(order.router)
     dp.include_router(user.router)

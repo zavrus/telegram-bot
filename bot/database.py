@@ -113,6 +113,9 @@ class Order:
     card_msg_ids: dict[str, int] = field(default_factory=dict)
     created_at: str = ""
     updated_at: str = ""
+    delivered_at: str | None = None
+    case_requested_at: str | None = None
+    reorder_reminded_at: str | None = None
 
 
 @dataclass
@@ -149,6 +152,20 @@ class PostStat:
         if self.inquiries > 0:
             return round((self.orders / self.inquiries) * 100.0, 1)
         return 100.0 if self.orders > 0 else 0.0
+
+
+@dataclass
+class CaseSubmission:
+    id: int
+    order_id: str | None
+    user_id: int
+    brand: str | None
+    product: str | None
+    photo_file_id: str
+    caption: str | None
+    publish_consent: bool
+    topic_msg_id: int | None
+    created_at: str
 
 
 SCHEMA_SQL = """
@@ -312,6 +329,21 @@ CREATE TABLE IF NOT EXISTS post_inquiries (
 
 CREATE INDEX IF NOT EXISTS idx_post_inquiries_post_date
     ON post_inquiries (post_id, created_at);
+
+CREATE TABLE IF NOT EXISTS cases (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id        TEXT,
+    user_id         INTEGER NOT NULL,
+    brand           TEXT,
+    product         TEXT,
+    photo_file_id   TEXT NOT NULL,
+    caption         TEXT,
+    publish_consent INTEGER NOT NULL DEFAULT 0,
+    topic_msg_id    INTEGER,
+    created_at      TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_cases_user_id ON cases (user_id);
 """
 
 
@@ -347,6 +379,9 @@ class Database:
         await self._ensure_column("tickets", "last_user_message_at", "TEXT")
         await self._ensure_column("channel_posts", "has_buttons", "INTEGER NOT NULL DEFAULT 1")
         await self._ensure_column("channel_posts", "brand", "TEXT")
+        await self._ensure_column("orders", "delivered_at", "TEXT")
+        await self._ensure_column("orders", "case_requested_at", "TEXT")
+        await self._ensure_column("orders", "reorder_reminded_at", "TEXT")
         # Backfill legacy channel_posts into posts without overwriting newer entries
         await self.conn.execute(
             """
@@ -996,6 +1031,7 @@ class Database:
                 cards = {}
         except json.JSONDecodeError:
             cards = {}
+        keys = set(row.keys())
         return Order(
             id=row["id"],
             user_id=row["user_id"],
@@ -1013,6 +1049,9 @@ class Database:
             card_msg_ids={str(k): int(v) for k, v in cards.items()},
             created_at=row["created_at"],
             updated_at=row["updated_at"],
+            delivered_at=row["delivered_at"] if "delivered_at" in keys else None,
+            case_requested_at=row["case_requested_at"] if "case_requested_at" in keys else None,
+            reorder_reminded_at=row["reorder_reminded_at"] if "reorder_reminded_at" in keys else None,
         )
 
     async def create_order(
@@ -1117,9 +1156,16 @@ class Database:
         admin_id: int | None = None,
         ttn: str | None = None,
         note: str | None = None,
+        delivered_at: str | None = None,
     ) -> Order | None:
         now = _utc_now_iso()
-        if ttn is not None:
+        if status == "delivered":
+            deliv_ts = delivered_at or now
+            await self.conn.execute(
+                "UPDATE orders SET status = ?, delivered_at = ?, updated_at = ? WHERE id = ?",
+                (status, deliv_ts, now, order_id),
+            )
+        elif ttn is not None:
             await self.conn.execute(
                 "UPDATE orders SET status = ?, ttn = ?, updated_at = ? WHERE id = ?",
                 (status, ttn, now, order_id),
@@ -1424,4 +1470,106 @@ class Database:
                 orders=int(row["orders"] or 0),
             )
             for row in rows
+        ]
+
+    # --- Cases (3.1) & Reorder reminders (3.2) ---
+
+    async def list_orders_due_for_case(
+        self,
+        *,
+        days: int,
+        now_utc: datetime | None = None,
+    ) -> list[Order]:
+        now = now_utc or datetime.now(timezone.utc)
+        cutoff = (now - timedelta(days=days)).isoformat(timespec="seconds")
+        async with self.conn.execute(
+            """
+            SELECT * FROM orders
+            WHERE status = 'delivered'
+              AND delivered_at IS NOT NULL
+              AND delivered_at <= ?
+              AND case_requested_at IS NULL
+            ORDER BY seq ASC
+            """,
+            (cutoff,),
+        ) as cursor:
+            rows = await cursor.fetchall()
+        return [self._row_to_order(r) for r in rows]
+
+    async def mark_order_case_requested(self, order_id: str, ts_iso: str | None = None) -> None:
+        ts = ts_iso or _utc_now_iso()
+        await self.conn.execute(
+            "UPDATE orders SET case_requested_at = ?, updated_at = ? WHERE id = ?",
+            (ts, ts, order_id),
+        )
+        await self.conn.commit()
+
+    async def create_case(
+        self,
+        *,
+        order_id: str | None,
+        user_id: int,
+        brand: str | None,
+        product: str | None,
+        photo_file_id: str,
+        caption: str | None,
+        publish_consent: bool,
+        topic_msg_id: int | None = None,
+    ) -> CaseSubmission:
+        now = _utc_now_iso()
+        cursor = await self.conn.execute(
+            """
+            INSERT INTO cases (
+                order_id, user_id, brand, product, photo_file_id,
+                caption, publish_consent, topic_msg_id, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                order_id,
+                user_id,
+                brand,
+                product,
+                photo_file_id,
+                caption,
+                1 if publish_consent else 0,
+                topic_msg_id,
+                now,
+            ),
+        )
+        await self.conn.commit()
+        case_id = cursor.lastrowid
+        assert case_id is not None
+        return CaseSubmission(
+            id=int(case_id),
+            order_id=order_id,
+            user_id=user_id,
+            brand=brand,
+            product=product,
+            photo_file_id=photo_file_id,
+            caption=caption,
+            publish_consent=publish_consent,
+            topic_msg_id=topic_msg_id,
+            created_at=now,
+        )
+
+    async def list_cases(self, *, limit: int = 50) -> list[CaseSubmission]:
+        async with self.conn.execute(
+            "SELECT * FROM cases ORDER BY id DESC LIMIT ?", (limit,)
+        ) as cursor:
+            rows = await cursor.fetchall()
+        return [
+            CaseSubmission(
+                id=int(r["id"]),
+                order_id=r["order_id"],
+                user_id=int(r["user_id"]),
+                brand=r["brand"],
+                product=r["product"],
+                photo_file_id=r["photo_file_id"],
+                caption=r["caption"],
+                publish_consent=bool(r["publish_consent"]),
+                topic_msg_id=int(r["topic_msg_id"]) if r["topic_msg_id"] is not None else None,
+                created_at=r["created_at"],
+            )
+            for r in rows
         ]

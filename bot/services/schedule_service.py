@@ -7,11 +7,13 @@ from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.config import Settings
 from bot.database import Database
 from bot.i18n import t
 from bot.services.topics_service import ServiceTopicsManager
+from bot.utils import escape_html
 
 if TYPE_CHECKING:
     from bot.services.backup_service import BackupService
@@ -334,6 +336,69 @@ class ScheduleService:
             return True
         return False
 
+    async def check_case_followups_once(
+        self,
+        bot: Bot,
+        *,
+        now_utc: datetime | None = None,
+    ) -> int:
+        """
+        Ask clients for before/after result photos N days after order delivery
+        (default CASE_FOLLOWUP_DAYS=21). Runs at most once per delivered order.
+        """
+        if not self.settings.cases_enabled or self.settings.case_followup_days <= 0:
+            return 0
+
+        now = now_utc or datetime.now(timezone.utc)
+        due_orders = await self.db.list_orders_due_for_case(
+            days=self.settings.case_followup_days,
+            now_utc=now,
+        )
+        sent_count = 0
+        for order in due_orders:
+            kb = InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [
+                        InlineKeyboardButton(
+                            text=t("cases.btn_send_case"),
+                            callback_data=f"case:start:{order.id}",
+                        )
+                    ],
+                    [
+                        InlineKeyboardButton(
+                            text=t("cases.btn_decline"),
+                            callback_data=f"case:decline:{order.id}",
+                        )
+                    ],
+                ]
+            )
+            try:
+                await bot.send_message(
+                    chat_id=order.user_id,
+                    text=t(
+                        "cases.followup_prompt",
+                        days=self.settings.case_followup_days,
+                        product=escape_html(order.product),
+                        order_id=escape_html(order.id),
+                    ),
+                    reply_markup=kb,
+                )
+                await self.db.mark_order_case_requested(
+                    order.id, ts_iso=now.isoformat(timespec="seconds")
+                )
+                sent_count += 1
+            except Exception as exc:  # noqa: BLE001
+                logger.debug(
+                    "Could not send case follow-up to user %s for order %s: %s",
+                    order.user_id,
+                    order.id,
+                    exc,
+                )
+                await self.db.mark_order_case_requested(
+                    order.id, ts_iso=now.isoformat(timespec="seconds")
+                )
+        return sent_count
+
     async def _loop(self, bot: Bot) -> None:
         while True:
             try:
@@ -341,6 +406,7 @@ class ScheduleService:
                 await self.check_sla_once(bot)
                 await self.check_novaposhta_tracking_once(bot)
                 await self.check_daily_backup_once(bot)
+                await self.check_case_followups_once(bot)
             except asyncio.CancelledError:
                 break
             except Exception as exc:  # noqa: BLE001

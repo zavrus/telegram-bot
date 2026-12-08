@@ -297,6 +297,7 @@ async def cmd_status(
         ("new", "topics.new"),
         ("orders", "topics.orders"),
         ("verify", "topics.verify"),
+        ("cases", "topics.cases"),
         ("system", "topics.system"),
     ):
         tid = topic_map.get(kind)  # type: ignore[arg-type]

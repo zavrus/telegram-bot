@@ -186,7 +186,7 @@ async def run_bot() -> None:
 
         register_routers(dp)
         await _configure_bot_commands(bot, settings)
-        await topics_service.ensure_all_topics(bot)
+        await topics_service.ensure_all_topics(bot, include_cases=True)
         schedule_service.start(bot)
 
         await dp.start_polling(

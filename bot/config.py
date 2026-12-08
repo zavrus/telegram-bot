@@ -67,6 +67,26 @@ class Settings:
     backup_time: str = "03:00"
     backup_retention: int = 14
     templates_path: Path = Path("templates_uk.yaml")
+    # Priority 3 settings & feature flags
+    topic_cases_id: int | None = None
+    cases_enabled: bool = True
+    case_followup_days: int = 21
+    reorder_reminders_enabled: bool = True
+    broadcast_enabled: bool = True
+    ai_draft_enabled: bool = False
+    ai_draft_api_url: str = ""
+    ai_draft_api_key: str = ""
+    ai_draft_model: str = "gpt-4o-mini"
+    ig_webhook_enabled: bool = False
+    ig_webhook_host: str = "0.0.0.0"
+    ig_webhook_port: int = 8080
+    ig_verify_token: str = ""
+    ig_app_secret: str = ""
+    ig_page_access_token: str = ""
+    export_webhook_enabled: bool = False
+    export_webhook_url: str = ""
+    export_webhook_token: str = ""
+    export_format: str = "generic"
 
     def is_admin_allowed(self, user_id: int) -> bool:
         """Return True if user_id is permitted to act as admin inside ADMIN_GROUP_ID."""
@@ -133,6 +153,27 @@ def load_settings(env_path: str | Path | None = None) -> Settings:
             os.getenv("TEMPLATES_PATH", str(root_dir / "templates_uk.yaml")).strip()
             or str(root_dir / "templates_uk.yaml")
         ),
+        topic_cases_id=_parse_optional_int(os.getenv("TOPIC_CASES_ID")),
+        cases_enabled=_parse_bool(os.getenv("CASES_ENABLED"), default=True),
+        case_followup_days=int(os.getenv("CASE_FOLLOWUP_DAYS", "21").strip() or "21"),
+        reorder_reminders_enabled=_parse_bool(
+            os.getenv("REORDER_REMINDERS_ENABLED"), default=True
+        ),
+        broadcast_enabled=_parse_bool(os.getenv("BROADCAST_ENABLED"), default=True),
+        ai_draft_enabled=_parse_bool(os.getenv("AI_DRAFT_ENABLED"), default=False),
+        ai_draft_api_url=os.getenv("AI_DRAFT_API_URL", "").strip(),
+        ai_draft_api_key=os.getenv("AI_DRAFT_API_KEY", "").strip(),
+        ai_draft_model=os.getenv("AI_DRAFT_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini",
+        ig_webhook_enabled=_parse_bool(os.getenv("IG_WEBHOOK_ENABLED"), default=False),
+        ig_webhook_host=os.getenv("IG_WEBHOOK_HOST", "0.0.0.0").strip() or "0.0.0.0",
+        ig_webhook_port=int(os.getenv("IG_WEBHOOK_PORT", "8080").strip() or "8080"),
+        ig_verify_token=os.getenv("IG_VERIFY_TOKEN", "").strip(),
+        ig_app_secret=os.getenv("IG_APP_SECRET", "").strip(),
+        ig_page_access_token=os.getenv("IG_PAGE_ACCESS_TOKEN", "").strip(),
+        export_webhook_enabled=_parse_bool(os.getenv("EXPORT_WEBHOOK_ENABLED"), default=False),
+        export_webhook_url=os.getenv("EXPORT_WEBHOOK_URL", "").strip(),
+        export_webhook_token=os.getenv("EXPORT_WEBHOOK_TOKEN", "").strip(),
+        export_format=os.getenv("EXPORT_FORMAT", "generic").strip().lower() or "generic",
         post_btn_order=_parse_bool(os.getenv("POST_BTN_ORDER"), default=True),
         post_btn_ask=_parse_bool(os.getenv("POST_BTN_ASK"), default=True),
         post_btn_price=_parse_bool(os.getenv("POST_BTN_PRICE"), default=True),

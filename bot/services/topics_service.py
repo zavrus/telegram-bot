@@ -15,6 +15,7 @@ from bot.utils import (
     TOPIC_COLOR_BLUE,
     TOPIC_COLOR_GREEN,
     TOPIC_COLOR_RED,
+    TOPIC_COLOR_VIOLET,
     TOPIC_COLOR_YELLOW,
     build_topic_link,
     escape_html,
@@ -24,12 +25,13 @@ from bot.utils import (
 
 logger = logging.getLogger(__name__)
 
-ServiceTopicKind = Literal["new", "orders", "verify", "system"]
+ServiceTopicKind = Literal["new", "orders", "verify", "cases", "system"]
 
 _TOPIC_META: dict[ServiceTopicKind, tuple[str, int]] = {
     "new": ("topics.new", TOPIC_COLOR_YELLOW),
     "orders": ("topics.orders", TOPIC_COLOR_BLUE),
     "verify": ("topics.verify", TOPIC_COLOR_GREEN),
+    "cases": ("topics.cases", TOPIC_COLOR_VIOLET),
     "system": ("topics.system", TOPIC_COLOR_RED),
 }
 
@@ -59,6 +61,7 @@ class ServiceTopicsManager:
             "new": self.settings.topic_new_id,
             "orders": self.settings.topic_orders_id,
             "verify": self.settings.topic_verify_id,
+            "cases": self.settings.topic_cases_id,
             "system": self.settings.topic_system_id,
         }
         return mapping[kind]
@@ -110,16 +113,21 @@ class ServiceTopicsManager:
             logger.warning("Could not create service topic %s: %s", kind, exc)
             return None
 
-    async def ensure_all_topics(self, bot: Bot) -> dict[ServiceTopicKind, int | None]:
+    async def ensure_all_topics(
+        self, bot: Bot, *, include_cases: bool = False
+    ) -> dict[ServiceTopicKind, int | None]:
+        kinds: list[ServiceTopicKind] = ["new", "orders", "verify", "system"]
+        if include_cases and self.settings.cases_enabled:
+            kinds.append("cases")
         result: dict[ServiceTopicKind, int | None] = {}
-        for kind in ("new", "orders", "verify", "system"):
-            result[kind] = await self.get_topic_id(bot, kind)  # type: ignore[arg-type]
+        for kind in kinds:
+            result[kind] = await self.get_topic_id(bot, kind)
         return result
 
     async def inspect_topics(self) -> dict[ServiceTopicKind, int | None]:
         """Return currently known topic IDs without creating missing ones."""
         result: dict[ServiceTopicKind, int | None] = {}
-        for kind in ("new", "orders", "verify", "system"):
+        for kind in ("new", "orders", "verify", "cases", "system"):
             k: ServiceTopicKind = kind  # type: ignore[assignment]
             configured = self._configured_id(k)
             if configured is not None:
