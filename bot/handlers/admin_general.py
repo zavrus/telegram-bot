@@ -17,7 +17,8 @@ from bot.config import Settings
 from bot.database import Database
 from bot.i18n import t
 from bot.services.topics_service import ServiceTopicsManager
-from bot.utils import escape_html, is_valid_telegram_username, normalize_username
+from bot.templates import TemplateRegistry
+from bot.utils import escape_html, is_valid_telegram_username, normalize_username, truncate_text
 
 logger = logging.getLogger(__name__)
 
@@ -262,6 +263,27 @@ async def cmd_status(
         ]
     )
 
+    await message.reply("\n".join(lines))
+
+
+@router.message(Command("templates"))
+async def cmd_templates(
+    message: Message,
+    settings: Settings,
+    template_registry: TemplateRegistry,
+) -> None:
+    if not _is_authorized_admin_group(message, settings):
+        return
+
+    items = template_registry.list_all()
+    if not items:
+        await message.reply(t("templates.empty"))
+        return
+
+    lines = [t("templates.list_title"), ""]
+    for code, body in items:
+        lines.append(f"• <code>/t {escape_html(code)}</code> — {escape_html(truncate_text(body, 90))}")
+    lines.extend(["", t("templates.list_hint")])
     await message.reply("\n".join(lines))
 
 

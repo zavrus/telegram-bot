@@ -432,6 +432,56 @@ class TicketService:
 
         return True
 
+    async def send_admin_text_to_user(
+        self,
+        bot: Bot,
+        ticket: Ticket,
+        admin: User,
+        text: str,
+        *,
+        source_topic_msg_id: int | None = None,
+    ) -> tuple[bool, str | None]:
+        """Send a plain/template text message from an admin to the user, updating SLA & claim."""
+        try:
+            sent = await bot.send_message(
+                chat_id=ticket.user_id,
+                text=escape_html(text),
+            )
+        except TelegramForbiddenError:
+            return False, t("admin.delivery_blocked")
+        except TelegramBadRequest as exc:
+            return False, t("admin.delivery_failed", error=escape_html(str(exc)))
+
+        if source_topic_msg_id is not None:
+            await self.db.save_message_link(
+                user_id=ticket.user_id,
+                user_msg_id=sent.message_id,
+                topic_msg_id=source_topic_msg_id,
+            )
+        await self.db.mark_ticket_admin_replied(ticket.user_id)
+
+        if self.settings.auto_claim_on_reply and (
+            ticket.assigned_admin_id is None or ticket.status in ("new", "closed")
+        ):
+            if ticket.status == "closed" and ticket.topic_id is not None:
+                try:
+                    await bot.reopen_forum_topic(
+                        chat_id=self.settings.admin_group_id,
+                        message_thread_id=ticket.topic_id,
+                    )
+                except TelegramBadRequest:
+                    pass
+            updated = await self.db.update_ticket_status(
+                ticket.user_id,
+                status="in_progress",
+                assigned_admin_id=admin.id,
+                assigned_admin_name=admin.full_name,
+                assigned_admin_username=admin.username,
+            )
+            await self.refresh_card_and_topic(bot, updated)
+
+        return True, None
+
     async def claim_ticket(self, bot: Bot, ticket: Ticket, admin: User) -> Ticket:
         new_status = "direct" if ticket.status == "direct" else "in_progress"
         updated = await self.db.update_ticket_status(

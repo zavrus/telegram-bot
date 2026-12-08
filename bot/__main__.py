@@ -27,6 +27,7 @@ from bot.services.schedule_service import ScheduleService
 from bot.services.ticket_service import TicketService
 from bot.services.topics_service import ServiceTopicsManager
 from bot.services.verify_service import VerifyService
+from bot.templates import TemplateRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,8 @@ async def _configure_bot_commands(bot: Bot, settings: Settings) -> None:
         BotCommand(command="ban", description=t("commands.admin.ban")),
         BotCommand(command="unban", description=t("commands.admin.unban")),
         BotCommand(command="setprice", description=t("commands.admin.setprice")),
+        BotCommand(command="t", description=t("commands.admin.t")),
+        BotCommand(command="templates", description=t("commands.admin.templates")),
         BotCommand(command="stats", description=t("commands.admin.stats")),
         BotCommand(command="status", description=t("commands.admin.status")),
         BotCommand(command="chatid", description=t("commands.admin.chatid")),
@@ -118,6 +121,7 @@ async def run_bot() -> None:
 
     brand_registry = BrandRegistry(settings.brands_path)
     catalog = Catalog(settings.catalog_path)
+    template_registry = TemplateRegistry(settings.templates_path)
     topics_service = ServiceTopicsManager(db=db, settings=settings)
     ticket_service = TicketService(db=db, settings=settings, topics_service=topics_service)
     order_service = OrderService(
@@ -169,6 +173,7 @@ async def run_bot() -> None:
         dp["np_client"] = np_client
         dp["brand_registry"] = brand_registry
         dp["catalog"] = catalog
+        dp["template_registry"] = template_registry
         dp["bot_username"] = me.username
 
         register_routers(dp)

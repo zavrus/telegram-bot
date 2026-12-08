@@ -31,6 +31,8 @@ commands:
     ban: "Заблокувати користувача"
     unban: "Розблокувати користувача"
     setprice: "Оновити прайс для бренду"
+    t: "Надіслати швидкий шаблон (/t <код>)"
+    templates: "Список шаблонів швидких відповідей"
     setcontact: "Задати свій @username для особистих"
     stats: "Статистика звернень"
     status: "Перевірка прав бота і службових тем"
@@ -356,3 +358,11 @@ topics:
 
 system:
   error_alert: "⚠️ <b>Помилка бота</b>\n<code>{source}</code>\n<pre>{details}</pre>"
+
+templates:
+  usage: "Використання: <code>/t &lt;код&gt;</code>\nПереглянути список шаблонів: /templates"
+  not_found: "⚠️ Шаблон <code>{code}</code> не знайдено. Список доступних: /templates"
+  sent: "📨 Шаблон <code>{code}</code> надіслано клієнту."
+  list_title: "<b>⚡ Шаблони швидких відповідей:</b>"
+  empty: "Шаблони ще не налаштовані в templates_uk.yaml."
+  list_hint: "<i>Використовуйте</i> <code>/t &lt;код&gt;</code> <i>усередині теми клієнта.</i>"

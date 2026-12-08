@@ -12,7 +12,8 @@ from bot.database import Database, Ticket
 from bot.i18n import t
 from bot.keyboards import TicketAction
 from bot.services.ticket_service import TicketService
-from bot.utils import is_internal_note
+from bot.templates import TemplateRegistry
+from bot.utils import escape_html, is_internal_note
 
 logger = logging.getLogger(__name__)
 
@@ -218,6 +219,43 @@ async def cmd_info(
     if ticket is None:
         return
     await ticket_service.refresh_card_and_topic(bot, ticket, resend_card=True)
+
+
+@router.message(Command("t"))
+async def cmd_send_template(
+    message: Message,
+    command: CommandObject,
+    bot: Bot,
+    settings: Settings,
+    db: Database,
+    ticket_service: TicketService,
+    template_registry: TemplateRegistry,
+) -> None:
+    ticket = await _get_topic_ticket(message, settings, db)
+    if ticket is None or message.from_user is None:
+        return
+
+    code = (command.args or "").strip().split()[0] if (command.args and command.args.strip()) else ""
+    if not code:
+        await message.reply(t("templates.usage"))
+        return
+
+    body = template_registry.get(code)
+    if body is None:
+        await message.reply(t("templates.not_found", code=escape_html(code)))
+        return
+
+    ok, err = await ticket_service.send_admin_text_to_user(
+        bot,
+        ticket,
+        message.from_user,
+        body,
+        source_topic_msg_id=message.message_id,
+    )
+    if ok:
+        await message.reply(t("templates.sent", code=escape_html(code.lower())))
+    elif err:
+        await message.reply(err)
 
 
 @router.message(F.content_type.in_(_ADMIN_RELAYABLE_TYPES))
