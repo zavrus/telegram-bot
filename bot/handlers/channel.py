@@ -10,6 +10,7 @@ from aiogram.types import ContentType, Message
 
 from bot.config import Settings
 from bot.database import Database
+from bot.i18n import t
 from bot.keyboards import build_channel_contact_keyboard
 from bot.utils import build_bot_deep_link, escape_html, truncate_text
 
@@ -30,7 +31,6 @@ _SIGNABLE_CONTENT_TYPES = {
     ContentType.POLL,
 }
 
-# Bounded in-memory deduplication for media groups arriving concurrently
 _media_group_locks: dict[str, asyncio.Lock] = {}
 _seen_media_groups: OrderedDict[str, None] = OrderedDict()
 _MAX_SEEN_MEDIA_GROUPS = 500
@@ -73,8 +73,8 @@ async def handle_channel_post(
 
     raw_text = message.text or message.caption or ""
     preview = truncate_text(raw_text, 160) if raw_text else None
+    contact_label = t("post.btn_contact")
 
-    # Handle media groups (albums) separately because Telegram rejects inline buttons on albums
     if message.media_group_id:
         mg_key = f"{message.chat.id}:{message.media_group_id}"
         lock = _get_media_group_lock(mg_key)
@@ -103,7 +103,7 @@ async def handle_channel_post(
             if f"t.me/{bot_username.lower()}" in existing_html.lower():
                 return
 
-            footer_plain_len = len(settings.channel_button_text) + (2 if plain_caption else 0)
+            footer_plain_len = len(contact_label) + (2 if plain_caption else 0)
             if len(plain_caption) + footer_plain_len > 1024:
                 logger.warning(
                     "Skipping album caption signature on %s/%s: caption too long (%d chars).",
@@ -113,7 +113,7 @@ async def handle_channel_post(
                 )
                 return
 
-            link_html = f'<a href="{deep_link}">{escape_html(settings.channel_button_text)}</a>'
+            link_html = f'<a href="{deep_link}">{escape_html(contact_label)}</a>'
             new_caption = f"{existing_html}\n\n{link_html}" if plain_caption else link_html
 
             try:
@@ -132,7 +132,6 @@ async def handle_channel_post(
                 )
         return
 
-    # Standard single-message channel post: attach inline contact button
     await db.save_channel_post(
         channel_id=message.chat.id,
         message_id=message.message_id,
@@ -146,7 +145,7 @@ async def handle_channel_post(
         bot_username=bot_username,
         channel_id=message.chat.id,
         message_id=message.message_id,
-        button_text=settings.channel_button_text,
+        button_text=contact_label,
         existing_markup=message.reply_markup,
     )
     if markup is None:

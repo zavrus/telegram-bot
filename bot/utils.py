@@ -4,6 +4,8 @@ import html
 import re
 from typing import TYPE_CHECKING
 
+from bot.i18n import t
+
 if TYPE_CHECKING:
     from bot.database import ChannelPost, Ticket, TicketStatus
 
@@ -14,18 +16,32 @@ TOPIC_COLOR_VIOLET = 0xCB86DB
 TOPIC_COLOR_GREEN = 0x8EEE98
 TOPIC_COLOR_RED = 0xFB6F5F
 
-STATUS_BADGES: dict[str, str] = {
-    "new": "🆕 Новое",
-    "in_progress": "🛠 В работе",
-    "direct": "🤝 Переведено в ЛС",
-    "closed": "✅ Закрыто",
-}
-
 STATUS_TOPIC_PREFIX: dict[str, str] = {
     "new": "🆕",
     "in_progress": "🛠",
     "direct": "🤝",
     "closed": "✅",
+}
+
+_STATUS_LOCALE_KEYS: dict[str, str] = {
+    "new": "status.new",
+    "in_progress": "status.in_work",
+    "direct": "status.direct",
+    "closed": "status.closed",
+}
+
+_INTENT_LOCALE_KEYS: dict[str, str] = {
+    "order": "intent.order",
+    "ask": "intent.ask",
+    "price": "intent.price",
+    "contact": "intent.contact",
+}
+
+_VERIFY_LOCALE_KEYS: dict[str, str] = {
+    "none": "verify_status.none",
+    "pending": "verify_status.pending",
+    "approved": "verify_status.approved",
+    "rejected": "verify_status.rejected",
 }
 
 _USERNAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{3,31}$")
@@ -61,12 +77,12 @@ def strip_channel_prefix(channel_id: int) -> str:
 
 
 def encode_start_payload(channel_id: int, message_id: int) -> str:
-    """Encode channel post reference into Telegram /start deep-link payload (<= 64 chars)."""
+    """Encode legacy channel post reference into Telegram /start payload (<= 64 chars)."""
     return f"p_{strip_channel_prefix(channel_id)}_{message_id}"
 
 
 def decode_start_payload(payload: str | None) -> tuple[int, int] | None:
-    """Decode /start payload 'p_<channel>_<msg>' back to (-100<channel>, <msg>)."""
+    """Decode legacy /start payload 'p_<channel>_<msg>' back to (-100<channel>, <msg>)."""
     if not payload:
         return None
     match = _START_PAYLOAD_RE.match(payload.strip())
@@ -91,6 +107,10 @@ def build_post_link(
     return f"https://t.me/c/{strip_channel_prefix(channel_id)}/{message_id}"
 
 
+def build_topic_link(admin_group_id: int, topic_id: int) -> str:
+    return f"https://t.me/c/{strip_channel_prefix(admin_group_id)}/{topic_id}"
+
+
 def build_user_profile_url(user_id: int, username: str | None) -> str:
     if username:
         return f"https://t.me/{username}"
@@ -98,12 +118,29 @@ def build_user_profile_url(user_id: int, username: str | None) -> str:
 
 
 def format_person_label(full_name: str, username: str | None, user_id: int | None = None) -> str:
-    safe_name = escape_html(full_name or "Без имени")
+    safe_name = escape_html(full_name or "—")
     if username:
         return f"{safe_name} (@{escape_html(username)})"
     if user_id is not None:
         return f'<a href="tg://user?id={user_id}">{safe_name}</a>'
     return safe_name
+
+
+def format_status_label(status: str) -> str:
+    key = _STATUS_LOCALE_KEYS.get(status)
+    return t(key) if key else status
+
+
+def format_intent_label(intent: str | None) -> str:
+    if not intent:
+        return t("intent.unknown")
+    key = _INTENT_LOCALE_KEYS.get(intent)
+    return t(key) if key else escape_html(intent)
+
+
+def format_verify_status(verify_status: str | None) -> str:
+    key = _VERIFY_LOCALE_KEYS.get(verify_status or "none", "verify_status.none")
+    return t(key)
 
 
 def build_topic_name(
@@ -134,35 +171,59 @@ def is_internal_note(text: str | None) -> bool:
     return stripped.startswith("#") or stripped.startswith("!")
 
 
-def render_ticket_card(ticket: Ticket, post: ChannelPost | None = None) -> str:
+def render_ticket_card(
+    ticket: Ticket,
+    post: ChannelPost | None = None,
+    *,
+    verify_status: str = "none",
+) -> str:
     """Render HTML text for the pinned control card inside a user's admin topic."""
-    status_label = STATUS_BADGES.get(ticket.status, ticket.status)
+    status_label = format_status_label(ticket.status)
     if ticket.is_banned:
-        status_label = f"{status_label} • 🚫 ЗАБЛОКИРОВАН"
+        status_label = f"{status_label} • {t('card.banned_badge')}"
 
-    user_line = format_person_label(
-        ticket.user_full_name,
-        ticket.user_username,
-        ticket.user_id,
+    safe_name = escape_html(ticket.user_full_name or "—")
+    if ticket.user_username:
+        title_line = f"<b>{t('card.title', name=safe_name, username=escape_html(ticket.user_username))}</b>"
+    else:
+        title_line = f"<b>{t('card.title_no_username', name=safe_name)}</b>"
+
+    intent_val = format_intent_label(getattr(ticket, "intent", None))
+    brand_raw = getattr(ticket, "brand", None)
+    brand_val = escape_html(brand_raw) if brand_raw else t("brand.unknown")
+    source_raw = getattr(ticket, "source", None)
+    if source_raw:
+        source_val = escape_html(source_raw)
+    elif ticket.source_post_id is not None:
+        source_val = t("source.channel")
+    else:
+        source_val = t("source.direct_bot")
+
+    fields_line = t(
+        "card.fields",
+        intent=intent_val,
+        brand=brand_val,
+        source=source_val,
+        verify_status=format_verify_status(verify_status),
+        status=status_label,
     )
 
     lines: list[str] = [
-        "<b>📋 Карточка обращения</b>",
+        title_line,
+        fields_line,
         "",
-        f"<b>Пользователь:</b> {user_line}",
-        f"<b>Telegram ID:</b> <code>{ticket.user_id}</code>",
-        f"<b>Статус:</b> {status_label}",
+        t("card.id_line", user_id=ticket.user_id),
     ]
 
     if ticket.assigned_admin_id is not None:
         admin_label = format_person_label(
-            ticket.assigned_admin_name or "Администратор",
+            ticket.assigned_admin_name or "—",
             ticket.assigned_admin_username,
             ticket.assigned_admin_id,
         )
-        lines.append(f"<b>Ответственный:</b> {admin_label}")
+        lines.append(t("card.assignee_line", admin=admin_label))
     else:
-        lines.append("<b>Ответственный:</b> <i>не назначен</i>")
+        lines.append(t("card.assignee_none"))
 
     if ticket.source_channel_id is not None and ticket.source_post_id is not None:
         post_url = build_post_link(
@@ -176,17 +237,16 @@ def render_ticket_card(ticket: Ticket, post: ChannelPost | None = None) -> str:
             else ""
         )
         lines.append(
-            f'<b>Источник:</b> <a href="{post_url}">пост #{ticket.source_post_id}</a>{channel_title}'
+            t(
+                "card.post_line",
+                url=post_url,
+                post_id=ticket.source_post_id,
+                channel_title=channel_title,
+            )
         )
-        if post and post.preview_text:
-            lines.append(f"<i>«{escape_html(truncate_text(post.preview_text, 140))}»</i>")
+        preview = getattr(post, "preview_text", None) or getattr(post, "excerpt", None)
+        if post and preview:
+            lines.append(f"<i>«{escape_html(truncate_text(preview, 140))}»</i>")
 
-    lines.extend(
-        [
-            "",
-            "<i>💡 Пишите сюда — сообщения уйдут пользователю.</i>",
-            "<i>🔒 Заметки между админами начинайте с</i> <code>#</code> <i>или</i> <code>!</code>.",
-        ]
-    )
-
+    lines.extend(["", t("card.hint_reply"), t("card.hint_notes")])
     return "\n".join(lines)

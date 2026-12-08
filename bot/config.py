@@ -13,6 +13,12 @@ def _parse_bool(value: str | None, default: bool) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on", "y"}
 
 
+def _parse_optional_int(value: str | None) -> int | None:
+    if value is None or value.strip() == "":
+        return None
+    return int(value.strip())
+
+
 def _parse_int_set(value: str | None) -> frozenset[int]:
     if not value or not value.strip():
         return frozenset()
@@ -25,19 +31,36 @@ def _parse_int_set(value: str | None) -> frozenset[int]:
     return frozenset(result)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class Settings:
     bot_token: str
     admin_group_id: int
     channel_ids: frozenset[int]
-    channel_button_text: str
+    reserve_channel_id: int | None
+    topic_new_id: int | None
+    topic_orders_id: int | None
+    topic_verify_id: int | None
+    topic_system_id: int | None
+    work_hours: str
+    work_days: str
+    timezone: str
+    sla_minutes: int
+    direct_enabled: bool
+    orders_enabled: bool
+    verify_enabled: bool
+    reserve_copy_enabled: bool
+    nova_poshta_api_key: str
+    post_btn_order: bool
+    post_btn_ask: bool
+    post_btn_price: bool
     album_caption_fallback: bool
     auto_sign_channel_posts: bool
-    welcome_text: str
-    welcome_from_post_text: str
     allowed_admin_ids: frozenset[int]
     auto_claim_on_reply: bool
     database_path: Path
+    locale_path: Path
+    brands_path: Path
+    catalog_path: Path
     log_level: str
 
     def is_admin_allowed(self, user_id: int) -> bool:
@@ -49,6 +72,12 @@ class Settings:
     def is_monitored_channel(self, chat_id: int) -> bool:
         """Return True if chat_id is one of the configured informational channels."""
         return chat_id in self.channel_ids
+
+    @property
+    def primary_channel_id(self) -> int | None:
+        if not self.channel_ids:
+            return None
+        return min(self.channel_ids)
 
 
 def load_settings(env_path: str | Path | None = None) -> Settings:
@@ -66,33 +95,48 @@ def load_settings(env_path: str | Path | None = None) -> Settings:
     except ValueError as exc:
         raise ValueError(f"ADMIN_GROUP_ID must be an integer, got {admin_group_raw!r}") from exc
 
-    channel_ids_raw = os.getenv("CHANNEL_IDS", "").strip()
-    channel_ids = _parse_int_set(channel_ids_raw)
-
+    channel_ids = _parse_int_set(os.getenv("CHANNEL_IDS", "").strip())
     allowed_admin_ids = _parse_int_set(os.getenv("ALLOWED_ADMIN_IDS"))
 
-    default_welcome = (
-        "Здравствуйте! 👋 Напишите сюда ваш вопрос или сообщение — оно сразу попадёт "
-        "к нашей команде администраторов, и мы ответим вам здесь."
-    )
-    default_welcome_post = (
-        "Здравствуйте! 👋 Вы перешли из поста в нашем канале. Напишите ваш вопрос или "
-        "комментарий — администраторы сразу увидят, к какому посту он относится, и ответят вам."
-    )
+    root_dir = Path(__file__).resolve().parent.parent
 
     return Settings(
         bot_token=bot_token,
         admin_group_id=admin_group_id,
         channel_ids=channel_ids,
-        channel_button_text=os.getenv("CHANNEL_BUTTON_TEXT", "📩 Связаться с администрацией").strip()
-        or "📩 Связаться с администрацией",
+        reserve_channel_id=_parse_optional_int(os.getenv("RESERVE_CHANNEL_ID")),
+        topic_new_id=_parse_optional_int(os.getenv("TOPIC_NEW_ID")),
+        topic_orders_id=_parse_optional_int(os.getenv("TOPIC_ORDERS_ID")),
+        topic_verify_id=_parse_optional_int(os.getenv("TOPIC_VERIFY_ID")),
+        topic_system_id=_parse_optional_int(os.getenv("TOPIC_SYSTEM_ID")),
+        work_hours=os.getenv("WORK_HOURS", "09:00-19:00").strip() or "09:00-19:00",
+        work_days=os.getenv("WORK_DAYS", "1-5").strip() or "1-5",
+        timezone=os.getenv("TIMEZONE", "Europe/Kyiv").strip() or "Europe/Kyiv",
+        sla_minutes=int(os.getenv("SLA_MINUTES", "30").strip() or "30"),
+        direct_enabled=_parse_bool(os.getenv("DIRECT_ENABLED"), default=False),
+        orders_enabled=_parse_bool(os.getenv("ORDERS_ENABLED"), default=True),
+        verify_enabled=_parse_bool(os.getenv("VERIFY_ENABLED"), default=True),
+        reserve_copy_enabled=_parse_bool(os.getenv("RESERVE_COPY_ENABLED"), default=False),
+        nova_poshta_api_key=os.getenv("NOVA_POSHTA_API_KEY", "").strip(),
+        post_btn_order=_parse_bool(os.getenv("POST_BTN_ORDER"), default=True),
+        post_btn_ask=_parse_bool(os.getenv("POST_BTN_ASK"), default=True),
+        post_btn_price=_parse_bool(os.getenv("POST_BTN_PRICE"), default=True),
         album_caption_fallback=_parse_bool(os.getenv("ALBUM_CAPTION_FALLBACK"), default=True),
         auto_sign_channel_posts=_parse_bool(os.getenv("AUTO_SIGN_CHANNEL_POSTS"), default=True),
-        welcome_text=os.getenv("WELCOME_TEXT", default_welcome).strip() or default_welcome,
-        welcome_from_post_text=os.getenv("WELCOME_FROM_POST_TEXT", default_welcome_post).strip()
-        or default_welcome_post,
         allowed_admin_ids=allowed_admin_ids,
         auto_claim_on_reply=_parse_bool(os.getenv("AUTO_CLAIM_ON_REPLY"), default=True),
         database_path=Path(os.getenv("DATABASE_PATH", "data/bot.db").strip() or "data/bot.db"),
+        locale_path=Path(
+            os.getenv("LOCALE_PATH", str(root_dir / "locales" / "uk.yaml")).strip()
+            or str(root_dir / "locales" / "uk.yaml")
+        ),
+        brands_path=Path(
+            os.getenv("BRANDS_PATH", str(root_dir / "config" / "brands.yaml")).strip()
+            or str(root_dir / "config" / "brands.yaml")
+        ),
+        catalog_path=Path(
+            os.getenv("CATALOG_PATH", str(root_dir / "config" / "catalog.yaml")).strip()
+            or str(root_dir / "config" / "catalog.yaml")
+        ),
         log_level=os.getenv("LOG_LEVEL", "INFO").strip().upper() or "INFO",
     )

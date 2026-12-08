@@ -17,6 +17,7 @@ from aiogram.types import (
 from bot.config import Settings, load_settings
 from bot.database import Database
 from bot.handlers import register_routers
+from bot.i18n import get_locale_store, t
 from bot.services.ticket_service import TicketService
 
 logger = logging.getLogger(__name__)
@@ -24,25 +25,38 @@ logger = logging.getLogger(__name__)
 
 async def _configure_bot_commands(bot: Bot, settings: Settings) -> None:
     private_commands = [
-        BotCommand(command="start", description="Начать диалог с администрацией"),
-        BotCommand(command="direct", description="Запросить личный контакт 1-на-1"),
-        BotCommand(command="help", description="Как работает связь с администрацией"),
+        BotCommand(command="start", description=t("commands.private.start")),
+        BotCommand(command="order", description=t("commands.private.order")),
+        BotCommand(command="orders", description=t("commands.private.orders")),
+        BotCommand(command="price", description=t("commands.private.price")),
+        BotCommand(command="help", description=t("commands.private.help")),
     ]
+    if settings.direct_enabled:
+        private_commands.append(
+            BotCommand(command="direct", description=t("commands.private.direct"))
+        )
+
     admin_commands = [
-        BotCommand(command="claim", description="Взять обращение в работу"),
-        BotCommand(command="unclaim", description="Снять назначение с обращения"),
-        BotCommand(command="direct", description="Перевести диалог в ЛС 1-на-1"),
-        BotCommand(command="close", description="Закрыть тему обращения"),
-        BotCommand(command="reopen", description="Переоткрыть тему обращения"),
-        BotCommand(command="info", description="Показать карточку обращения"),
-        BotCommand(command="ban", description="Заблокировать пользователя"),
-        BotCommand(command="unban", description="Разблокировать пользователя"),
-        BotCommand(command="setcontact", description="Задать свой @username для ЛС"),
-        BotCommand(command="stats", description="Статистика обращений"),
-        BotCommand(command="status", description="Проверка прав бота в группе и каналах"),
-        BotCommand(command="chatid", description="Узнать ID чата или пересланного канала"),
-        BotCommand(command="adminhelp", description="Справка по командам админов"),
+        BotCommand(command="claim", description=t("commands.admin.claim")),
+        BotCommand(command="unclaim", description=t("commands.admin.unclaim")),
+        BotCommand(command="close", description=t("commands.admin.close")),
+        BotCommand(command="reopen", description=t("commands.admin.reopen")),
+        BotCommand(command="info", description=t("commands.admin.info")),
+        BotCommand(command="ban", description=t("commands.admin.ban")),
+        BotCommand(command="unban", description=t("commands.admin.unban")),
+        BotCommand(command="setprice", description=t("commands.admin.setprice")),
+        BotCommand(command="stats", description=t("commands.admin.stats")),
+        BotCommand(command="status", description=t("commands.admin.status")),
+        BotCommand(command="chatid", description=t("commands.admin.chatid")),
+        BotCommand(command="adminhelp", description=t("commands.admin.adminhelp")),
     ]
+    if settings.direct_enabled:
+        admin_commands.insert(
+            2, BotCommand(command="direct", description=t("commands.admin.direct"))
+        )
+        admin_commands.append(
+            BotCommand(command="setcontact", description=t("commands.admin.setcontact"))
+        )
 
     try:
         await bot.set_my_commands(private_commands, scope=BotCommandScopeAllPrivateChats())
@@ -65,6 +79,8 @@ async def _configure_bot_commands(bot: Bot, settings: Settings) -> None:
 
 async def run_bot() -> None:
     settings = load_settings()
+    # Initialize locale store from configured path
+    get_locale_store()
 
     logging.basicConfig(
         level=getattr(logging, settings.log_level, logging.INFO),

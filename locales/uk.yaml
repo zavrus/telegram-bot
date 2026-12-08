@@ -1,0 +1,351 @@
+# Українська локалізація для Telegram-бота продажів Korus Pro (v2)
+# Ключі фіксовані, тексти можна вільно редагувати без змін у коді.
+
+start:
+  welcome: "Вітаємо в Korus Pro 👋 Тут можна оформити замовлення, отримати консультацію або прайс для фахівців. Оберіть, що вас цікавить:"
+  welcome_from_post: "Вітаємо в Korus Pro 👋 Ви перейшли з поста в нашому каналі. Напишіть ваше запитання або оберіть потрібну дію:"
+  direct_hint: "Якщо бажаєте перейти в особистий чат 1-на-1 з адміністратором, надішліть /direct."
+
+menu:
+  order: "🛒 Замовити"
+  ask: "💬 Консультація"
+  price: "📋 Ціни для фахівців"
+  orders: "📦 Мої замовлення"
+  contact: "💬 Зв'язатися"
+
+commands:
+  private:
+    start: "Головне меню"
+    order: "Оформити замовлення"
+    orders: "Мої замовлення"
+    price: "Ціни для фахівців"
+    help: "Допомога"
+    direct: "Запросити особистий контакт 1-на-1"
+  admin:
+    claim: "Взяти звернення в роботу"
+    unclaim: "Зняти призначення зі звернення"
+    direct: "Перевести діалог в особисті 1-на-1"
+    close: "Закрити тему звернення"
+    reopen: "Відкрити тему знову"
+    info: "Показати картку звернення"
+    ban: "Заблокувати користувача"
+    unban: "Розблокувати користувача"
+    setprice: "Оновити прайс для бренду"
+    setcontact: "Задати свій @username для особистих"
+    stats: "Статистика звернень"
+    status: "Перевірка прав бота і службових тем"
+    chatid: "Дізнатися ID чату або пересланого каналу"
+    adminhelp: "Довідка по командах адмінів"
+
+help:
+  user: |-
+    <b>Як працює бот Korus Pro:</b>
+
+    • 🛒 <b>Замовити</b> (/order) — покрокове оформлення замовлення з доставкою Новою Поштою.
+    • 💬 <b>Консультація</b> — просто напишіть запитання, додайте фото, відео або голосове.
+    • 📋 <b>Ціни для фахівців</b> (/price) — доступ до прайсу після швидкої верифікації.
+    • 📦 <b>Мої замовлення</b> (/orders) — перегляд останніх замовлень і статусів доставки.
+
+ask:
+  prompt: "Напишіть ваше запитання — можна додати фото, відео або голосове. Спеціаліст відповість найближчим часом."
+  received: "Дякуємо! Повідомлення отримано, ми скоро відповімо."
+
+post:
+  btn_order: "🛒 Замовити"
+  btn_ask: "💬 Консультація"
+  btn_price: "📋 Ціни для фахівців"
+  btn_contact: "💬 Зв'язатися"
+  album_order: "Замовити"
+  album_ask: "Консультація"
+  album_price: "Ціни"
+
+intent:
+  order: "Замовлення"
+  ask: "Консультація"
+  price: "Прайс"
+  contact: "Зв'язок"
+  unknown: "Не вказано"
+
+brand:
+  unknown: "не визначено"
+
+source:
+  channel: "Канал"
+  direct_bot: "Прямий перехід"
+
+verify_status:
+  none: "Не верифікований"
+  pending: "⏳ Очікує перевірки"
+  approved: "✅ Верифікований"
+  rejected: "❌ Відхилено"
+
+order:
+  disabled: "Оформлення замовлень через бота зараз тимчасово вимкнено. Напишіть нам повідомлення, і менеджер оформить замовлення вручну."
+  product_from_post: "Ви цікавитесь продуктом з поста: {product}. Оформимо замовлення?"
+  btn_yes_this: "✅ Так, цей"
+  btn_other: "🔄 Інший продукт"
+  choose_brand: "Оберіть бренд:"
+  choose_product: "Оберіть продукт:"
+  product_unverified_note: "ℹ️ Ціни доступні після верифікації фахівця — менеджер надішле рахунок після перевірки."
+  qty: "Скільки одиниць потрібно?"
+  qty_other: "Введіть кількість цифрою:"
+  qty_other_btn: "Інша кількість"
+  qty_invalid: "Будь ласка, введіть додатне ціле число (наприклад, 4):"
+  phone: "Поділіться номером телефону кнопкою нижче або введіть його у форматі +380…"
+  btn_share_phone: "📱 Поділитися номером"
+  phone_invalid: "Схоже, номер введено некоректно. Спробуйте ще раз: +380XXXXXXXXX"
+  recipient: "Вкажіть ім'я та прізвище отримувача:"
+  recipient_invalid: "Будь ласка, вкажіть ім'я та прізвище отримувача текстом:"
+  delivery: "Вкажіть місто та номер відділення або поштомата Нової Пошти:"
+  delivery_invalid: "Будь ласка, вкажіть місто та номер відділення або поштомата текстом:"
+  payment: "Оберіть спосіб оплати:"
+  pay_cod: "💵 Накладений платіж"
+  pay_invoice: "🧾 Оплата за рахунком (ФОП)"
+  comment: "Є коментар до замовлення? Напишіть його або натисніть «Пропустити»."
+  summary: "Перевірте замовлення:\nПродукт: {product} × {qty}\nОтримувач: {recipient}, {phone}\nДоставка: {delivery}\nОплата: {payment}"
+  summary_comment: "\nКоментар: {comment}"
+  summary_price_verified: "\nОрієнтовна сума: {total}"
+  summary_price_unverified: "\n<i>Менеджер надішле рахунок після верифікації фахівця.</i>"
+  reuse_data: "Використати дані з попереднього замовлення?"
+  reuse_details: "Телефон: {phone}\nОтримувач: {recipient}\nДоставка: {delivery}"
+  btn_reuse: "♻️ Використати попередні дані"
+  btn_enter_new: "✏️ Ввести нові дані"
+  created: "Замовлення {id} прийнято ✅ Менеджер зв'яжеться з вами найближчим часом."
+  confirmed: "Замовлення {id} підтверджено. Готуємо до відправки."
+  shipped: "Замовлення {id} відправлено 🚚 ТТН: {ttn}"
+  shipped_tracking: "Відстежити посилку Нової Пошти"
+  delivered: "Замовлення {id} отримано. Дякуємо, що обираєте нас!"
+  delivered_feedback: "Як вам продукт? Будемо раді вашому відгуку!"
+  cancelled: "Замовлення {id} скасовано."
+  cancelled_draft: "Оформлення замовлення скасовано."
+  expired: "Сесія оформлення замовлення завершилась через неактивність (24 години). Почніть заново через /order."
+  offer_verify: "Бажаєте одразу пройти швидку верифікацію фахівця (1 хвилина), щоб бачити оптові ціни та отримувати прайси?"
+  btn_verify_now: "✅ Пройти верифікацію"
+  btn_verify_later: "Пізніше"
+  card: "🛒 Замовлення {id} · {product} × {qty} · {recipient}, {phone} · {delivery} · {payment} · Статус: {status}"
+  card_comment: "\n💬 Коментар: {comment}"
+  card_ttn: "\n📦 ТТН: <code>{ttn}</code>"
+  card_client: "\n👤 Клієнт: {client}"
+  ask_ttn: "Введіть номер ТТН у відповідь на це повідомлення:"
+  ask_ttn_for_order: "📦 <b>Замовлення {id}</b>\nВведіть номер ТТН у відповідь на це повідомлення:"
+  ttn_invalid: "⚠️ Некоректний номер ТТН. Введіть номер (наприклад, 20450123456789) у відповідь на запит."
+  status_new: "🆕 Новий"
+  status_confirmed: "✅ Підтверджено"
+  status_shipped: "🚚 Відправлено"
+  status_delivered: "📦 Отримано"
+  status_cancelled: "❌ Скасовано"
+  btn_status_confirm: "✅ Підтвердити"
+  btn_status_ship: "🚚 Відправити (ТТН)"
+  btn_status_deliver: "📦 Отримано"
+  btn_status_cancel: "❌ Скасувати"
+  btn_client_cancel: "❌ Скасувати {id}"
+  cannot_cancel_shipped: "Замовлення {id} вже відправлено або завершено — скасувати неможливо."
+  not_found: "Замовлення не знайдено."
+  invalid_transition: "Неможливо перевести замовлення {id} у цей статус."
+  status_updated_toast: "Статус замовлення {id} оновлено."
+  client_cancelled_notice: "❌ <b>Клієнт самостійно скасував замовлення {id}.</b>"
+
+orders:
+  empty: "У вас ще немає замовлень."
+  list_header: "<b>📦 Ваші останні замовлення:</b>"
+  list_item: "• <b>{id}</b> — {product} × {qty} · {status}"
+  list_item_ttn: "  ТТН: <code>{ttn}</code> (<a href=\"{url}\">трекінг</a>)"
+
+btn:
+  confirm: "✅ Підтвердити"
+  edit: "✏️ Змінити"
+  cancel: "❌ Скасувати"
+  back: "⬅️ Назад"
+  skip: "Пропустити"
+  claim: "✋ Взяти в роботу"
+  reclaim: "🔄 Перехопити"
+  unclaim: "↩️ Зняти з себе"
+  direct: "💬 Перейти в особисті"
+  close: "✅ Закрити"
+  reopen: "🔓 Відкрити"
+  ban: "🚫 Заблокувати"
+  unban: "✅ Розблокувати"
+  open_topic: "Відкрити тему"
+  open_user_profile: "✉️ Відкрити профіль користувача"
+  share_contact: "💬 Поділитися моїм контактом (1-на-1)"
+
+verify:
+  disabled: "Верифікація фахівців зараз вимкнена."
+  intro: "Ціни доступні лише фахівцям. Це займе хвилину: вкажіть сферу діяльності."
+  role_doctor: "Лікар"
+  role_cosmetologist: "Косметолог"
+  role_clinic: "Клініка або салон"
+  city: "Вкажіть ваше місто:"
+  city_invalid: "Будь ласка, вкажіть назву вашого міста текстом:"
+  document: "Надішліть фото диплома або сертифіката. Дані бачить лише наша команда."
+  document_invalid: "Будь ласка, надішліть саме фото або файл (зображення/PDF) диплома чи сертифіката."
+  pending: "Дякуємо! Перевірка зазвичай триває до кількох годин у робочий час."
+  already_pending: "Ваша заявка на верифікацію вже на розгляді ⏳ Ми повідомимо вас одразу після перевірки."
+  approved: "Верифікацію пройдено ✅ Тепер вам доступні ціни для фахівців."
+  rejected: "На жаль, не вдалося підтвердити дані. Напишіть нам, і ми допоможемо."
+  need_more: "Потрібна додаткова інформація: {note}"
+  cancelled: "Верифікацію скасовано."
+  card: "✅ Заявка на верифікацію: {name} · {role} · {city}"
+  card_extra: "\nTelegram ID: <code>{user_id}</code>"
+  card_status_approved: "\n\n<b>Рішення:</b> ✅ Підтверджено ({admin})"
+  card_status_rejected: "\n\n<b>Рішення:</b> ❌ Відхилено ({admin})"
+  card_status_more: "\n\n<b>Запит:</b> ❓ {note} ({admin})"
+  btn_approve: "✅ Підтвердити"
+  btn_reject: "❌ Відхилити"
+  btn_more: "❓ Запитати ще"
+  ask_more_note: "❓ <b>Запит додаткової інформації для {name}</b>\nВведіть текст запиту у відповідь на це повідомлення:"
+  more_sent_toast: "Запит надіслано користувачу."
+  approved_toast: "Фахівця верифіковано."
+  rejected_toast: "Заявку відхилено."
+  price_header: "<b>📋 Прайс для фахівців Korus Pro:</b>"
+  price_empty: "Прайс-лист ще не завантажено. Напишіть нам, і менеджер надішле актуальні ціни."
+  price_set_usage: "Використання: прикріпіть PDF-файл або відповідайте на файл/текст командою <code>/setprice &lt;бренд|all&gt;</code>\nПриклад: <code>/setprice Vector</code> або <code>/setprice all</code>"
+  price_set_ok: "✅ Прайс для <b>{brand}</b> оновлено."
+
+offhours:
+  reply: "Дякуємо за звернення! Зараз неробочий час, ми відповімо з {start_time}."
+
+error:
+  generic: "Щось пішло не так. Спробуйте ще раз або напишіть нам."
+
+card:
+  title: "👤 Звернення від {name} (@{username})"
+  title_no_username: "👤 Звернення від {name}"
+  fields: "Намір: {intent} · Бренд: {brand} · Джерело: {source} · Верифікація: {verify_status} · Статус: {status}"
+  id_line: "<b>Telegram ID:</b> <code>{user_id}</code>"
+  assignee_line: "<b>Відповідальний:</b> {admin}"
+  assignee_none: "<b>Відповідальний:</b> <i>не призначено</i>"
+  post_line: "<b>Пост:</b> <a href=\"{url}\">#{post_id}</a>{channel_title}"
+  banned_badge: "🚫 ЗАБЛОКОВАНО"
+  hint_reply: "<i>💡 Пишіть сюди — повідомлення підуть клієнту.</i>"
+  hint_notes: "<i>🔒 Внутрішні нотатки між адмінами починайте з</i> <code>#</code> <i>або</i> <code>!</code>."
+
+status:
+  new: "🆕 Нове"
+  in_work: "🛠 В роботі"
+  direct: "🤝 Переведено в особисті"
+  closed: "✅ Закрито"
+
+notify:
+  new_ticket: "🔔 Нове звернення: {name} · {intent} · {brand} → відкрити тему"
+  new_order: "🛒 Нове замовлення {id}: {product} × {qty} → відкрити тему"
+  new_verify: "✅ Нова заявка на верифікацію: {name} ({role}, {city}) → відкрити тему"
+  sla: "⏰ Без відповіді {minutes} хв: {name} → відкрити тему"
+
+direct:
+  disabled: "Перехід в особисті 1-на-1 вимкнено в налаштуваннях."
+  user_requested: "🤝 Запит на перехід в особистий чат надіслано адміністраторам. Щойно адміністратор підключиться, ви отримаєте кнопку для переходу в особисті."
+  topic_user_requested: "🤝 <b>Користувач запросив перехід в особистий контакт 1-на-1.</b>\nНатисніть кнопку нижче, щоб поділитися вашим прямим контактом:"
+  user_notice: "🤝 <b>Перехід в особистий чат з адміністратором</b>\n\nАдміністратор <b>{admin_name}</b> ({admin_handle}) запрошує вас продовжити спілкування особисто 1-на-1.\n\nНатисніть кнопку нижче:"
+  user_btn_username: "✉️ Написати @{username} в особисті"
+  user_btn_name: "✉️ Написати {first_name} в особисті"
+  topic_handoff_title: "🤝 <b>Діалог переведено в особистий контакт 1-на-1</b>"
+  topic_handoff_admin: "<b>Адміністратор:</b> {admin}"
+  topic_handoff_user: "<b>Користувач:</b> {user} (<code>{user_id}</code>)"
+  topic_handoff_sent: "Користувачу надіслано кнопку для переходу до вас в особисті."
+  topic_handoff_no_user_handle: "<i>ℹ️ У користувача немає @username — він зможе написати вам першим за надісланою кнопкою.</i>"
+  topic_handoff_tip_setcontact: "<i>💡 Порада: задайте робочий @username через /setcontact @username.</i>"
+  err_invalid_username: "Некоректний @username. Приклад: /direct @my_work_account"
+  err_user_blocked: "Користувач заблокував бота — надіслати контакт не вдалося."
+  err_privacy: "У вас немає @username, а налаштування приватності Telegram забороняють посилання за ID. Задайте @username у Telegram або через /setcontact @username."
+  err_telegram: "Помилка Telegram під час надсилання контакту: {error}"
+  ok_toast: "Контакт надіслано користувачу, діалог переведено в 1-на-1."
+
+admin:
+  no_permission: "У вас немає прав адміністратора."
+  wrong_chat: "Недоступно в цьому чаті."
+  ticket_not_found: "Звернення не знайдено в базі."
+  unknown_action: "Невідома дія."
+  reopened_by_user: "🔄 <b>Користувач знову написав — тему відкрито повторно.</b>"
+  from_post_notice: "📌 Користувач перейшов з <a href=\"{url}\">поста #{post_id}</a> ({intent})."
+  delivery_blocked: "⚠️ <b>Не вдалося доставити повідомлення:</b> користувач заблокував бота."
+  delivery_failed: "⚠️ <b>Не вдалося доставити повідомлення:</b> <code>{error}</code>"
+  claimed: "✋ {admin} взяв(ла) звернення в роботу."
+  claimed_toast: "Ви взяли звернення в роботу."
+  unclaimed: "↩️ {admin} зняв(ла) призначення зі звернення."
+  unclaimed_toast: "Призначення знято."
+  closed: "✅ Звернення закрито ({admin}). Якщо користувач напише знову, тема відкриється автоматично."
+  closed_toast: "Тему закрито."
+  reopened: "🔓 Тему відкрито повторно ({admin})."
+  reopened_toast: "Тему відкрито повторно."
+  banned: "🚫 Користувача заблоковано ({admin}). Його нові повідомлення ігноруються."
+  banned_toast: "Користувача заблоковано."
+  unbanned: "✅ Користувача розблоковано ({admin})."
+  unbanned_toast: "Користувача розблоковано."
+  chatid_chat: "<b>ID цього чату:</b> <code>{chat_id}</code>"
+  chatid_type: "<b>Тип чату:</b> <code>{chat_type}</code>"
+  chatid_thread: "<b>ID теми (thread):</b> <code>{thread_id}</code>"
+  chatid_forwarded: "<b>Пересланий канал:</b>\n• Назва: {title}\n• CHANNEL_ID: <code>{channel_id}</code>"
+  chatid_hint: "<i>💡 Щоб дізнатися ID каналу, перешліть сюди будь-який пост із каналу та відповідайте на нього командою /chatid.</i>"
+  setcontact_current: "<b>Ваш контакт для переходу в особисті 1-на-1:</b> {current}\n\nЗадати робочий @username:\n<code>/setcontact @ваш_username</code>\nСкинути:\n<code>/setcontact clear</code>"
+  setcontact_manual: "@{username} (задано вручну)"
+  setcontact_profile: "@{username} (з профілю Telegram)"
+  setcontact_none: "не задано (у профілі немає @username)"
+  setcontact_cleared: "✅ Користувацький контакт скинуто. Використовуватиметься ваш профіль Telegram."
+  setcontact_invalid: "⚠️ Некоректний @username. Приклад: <code>/setcontact @manager_account</code>"
+  setcontact_saved: "✅ Збережено! При переході в особисті користувачі отримають посилання на <b>@{username}</b>."
+  stats_title: "<b>📊 Статистика звернень</b>"
+  stats_body: |-
+    • Усього тем: <b>{total}</b>
+    • 🆕 Нові: <b>{new}</b>
+    • 🛠 В роботі: <b>{in_progress}</b>
+    • 🤝 В особистих (1-на-1): <b>{direct}</b>
+    • ✅ Закриті: <b>{closed}</b>
+    • 🚫 Заблоковані: <b>{banned}</b>
+  stats_orders: "• 🛒 Усього замовлень: <b>{orders_total}</b> (нових: <b>{orders_new}</b>)"
+  stats_by_admin: "<b>Активні звернення по адмінах:</b>"
+  status_title: "<b>🩺 Діагностика бота Korus Pro</b>"
+  status_group: "<b>Адмін-група:</b> {title}"
+  status_forum_ok: "✅ Режим Тем (Forum Topics)"
+  status_forum_fail: "❌ Режим Тем (Forum Topics) не увімкнено"
+  status_topics_ok: "✅ Право керування темами"
+  status_topics_fail: "❌ Немає права керування темами"
+  status_pin_ok: "✅ Право закріплення повідомлень"
+  status_pin_warn: "⚠️ Немає права закріплення повідомлень"
+  status_group_err: "❌ <b>Адмін-група:</b> помилка доступу ({error})"
+  status_channels_empty: "⚠️ <b>Канали:</b> CHANNEL_IDS не задано в .env"
+  status_channels_title: "<b>Канали ({count}):</b>"
+  status_channel_ok: "може редагувати пости"
+  status_channel_fail: "немає права редагування постів!"
+  status_channel_err: "❌ <code>{channel_id}</code> — немає доступу ({error})"
+  status_reserve_title: "<b>Канал «Резерв»:</b>"
+  status_reserve_none: "не налаштовано (RESERVE_CHANNEL_ID порожній)"
+  status_reserve_ok: "✅ {title} (<code>{channel_id}</code>) — бот має право публікації"
+  status_reserve_fail: "❌ {title} (<code>{channel_id}</code>) — немає права публікації!"
+  status_service_topics_title: "<b>Службові теми:</b>"
+  status_flags: |-
+    <b>Фіча-прапорці:</b>
+    • Замовлення (ORDERS_ENABLED): {orders}
+    • Верифікація (VERIFY_ENABLED): {verify}
+    • Особисті 1-на-1 (DIRECT_ENABLED): {direct}
+    • Автопідпис постів: {autosign}
+    • Робочі години: {work_hours} ({timezone})
+  flag_on: "увімкнено"
+  flag_off: "вимкнено"
+  help_text: |-
+    <b>🛠 Команди для адміністраторів</b>
+
+    <b>Усередині теми клієнта:</b>
+    • Звичайне повідомлення / медіа — надсилається клієнту
+    • <code># текст</code> або <code>! текст</code> — внутрішня нотатка (клієнт не побачить)
+    • /claim — взяти звернення в роботу
+    • /unclaim — зняти призначення
+    • /close — закрити тему
+    • /reopen — відкрити тему знову
+    • /info — продублювати картку звернення вниз теми
+    • /ban / /unban — заблокувати / розблокувати клієнта
+
+    <b>Загальні команди в адмін-групі:</b>
+    • /setprice &lt;бренд|all&gt; — оновити PDF-прайс (прикріпіть файл або відповідайте на файл)
+    • /stats — статистика звернень і замовлень
+    • /status — перевірка прав бота, резервного каналу та службових тем
+    • /chatid — дізнатися ID групи або пересланого каналу
+
+topics:
+  new: "🔔 Нові"
+  orders: "🛒 Замовлення"
+  verify: "✅ Верифікація"
+  system: "⚙️ Система"
+
+system:
+  error_alert: "⚠️ <b>Помилка бота</b>\n<code>{source}</code>\n<pre>{details}</pre>"

@@ -10,6 +10,7 @@ from aiogram.types import Message, ReplyParameters, User
 
 from bot.config import Settings
 from bot.database import Database, Ticket
+from bot.i18n import t
 from bot.keyboards import (
     build_direct_admin_keyboard,
     build_direct_request_keyboard,
@@ -42,13 +43,13 @@ _PRIVACY_ERRORS = (
 )
 
 
-@dataclass(slots=True)
+@dataclass
 class DirectHandoffResult:
     ok: bool
     message: str
 
 
-@dataclass(slots=True)
+@dataclass
 class UserRelayResult:
     ticket: Ticket
     is_banned: bool
@@ -94,7 +95,9 @@ class TicketService:
             chat_id=self.settings.admin_group_id,
             message_thread_id=topic_id,
             text=render_ticket_card(ticket, post),
-            reply_markup=build_ticket_card_keyboard(ticket),
+            reply_markup=build_ticket_card_keyboard(
+                ticket, direct_enabled=self.settings.direct_enabled
+            ),
             disable_web_page_preview=True,
         )
         await self.db.set_card_message_id(ticket.user_id, card_msg.message_id)
@@ -126,9 +129,10 @@ class TicketService:
             post = await self.db.get_channel_post(ticket.source_channel_id, ticket.source_post_id)
 
         card_text = render_ticket_card(ticket, post)
-        card_markup = build_ticket_card_keyboard(ticket)
+        card_markup = build_ticket_card_keyboard(
+            ticket, direct_enabled=self.settings.direct_enabled
+        )
 
-        # Update topic title to reflect status/name
         topic_name = build_topic_name(
             full_name=ticket.user_full_name,
             username=ticket.user_username,
@@ -146,7 +150,6 @@ class TicketService:
             if "topic_not_modified" not in str(exc).lower():
                 logger.debug("Could not edit topic title %s: %s", ticket.topic_id, exc)
 
-        # Update or resend pinned card
         if not resend_card and ticket.card_message_id is not None:
             try:
                 await bot.edit_message_text(
@@ -163,7 +166,6 @@ class TicketService:
                     return
                 logger.debug("Could not edit card message %s: %s", ticket.card_message_id, exc)
 
-        # Resend fresh card if requested or old card was deleted
         try:
             card_msg = await bot.send_message(
                 chat_id=self.settings.admin_group_id,
@@ -239,7 +241,7 @@ class TicketService:
                     await bot.send_message(
                         chat_id=self.settings.admin_group_id,
                         message_thread_id=ticket.topic_id,
-                        text="🔄 <b>Пользователь снова написал — тема переоткрыта.</b>",
+                        text=t("admin.reopened_by_user"),
                     )
                 except TelegramBadRequest:
                     pass
@@ -247,9 +249,7 @@ class TicketService:
             return ticket, False, reopened
 
     async def relay_user_message(self, bot: Bot, message: Message) -> UserRelayResult:
-        """
-        Forward/copy a user's private message into their admin Forum Topic.
-        """
+        """Forward/copy a user's private message into their admin Forum Topic."""
         assert message.from_user is not None
         user = message.from_user
 
@@ -307,7 +307,6 @@ class TicketService:
             topic_msg_id=copied.message_id,
         )
 
-        # Keep card fresh if user updated their profile name/username
         if not created:
             await self.refresh_card_and_topic(bot, ticket)
 
@@ -328,10 +327,7 @@ class TicketService:
         await bot.send_message(
             chat_id=self.settings.admin_group_id,
             message_thread_id=ticket.topic_id,
-            text=(
-                "🤝 <b>Пользователь запросил переход в личный контакт 1-на-1.</b>\n"
-                "Нажмите кнопку ниже, чтобы отправить ему ваш прямой контакт:"
-            ),
+            text=t("direct.topic_user_requested"),
             reply_markup=build_direct_request_keyboard(user.id),
         )
         return ticket
@@ -342,10 +338,7 @@ class TicketService:
         message: Message,
         ticket: Ticket,
     ) -> bool:
-        """
-        Copy an admin's message from the Forum Topic to the user.
-        Returns True if delivered, False if failed (e.g., user blocked bot).
-        """
+        """Copy an admin's message from the Forum Topic to the user."""
         assert message.from_user is not None
         admin = message.from_user
 
@@ -371,14 +364,10 @@ class TicketService:
                 reply_parameters=reply_params,
             )
         except TelegramForbiddenError:
-            await message.reply(
-                "⚠️ <b>Не удалось доставить сообщение:</b> пользователь заблокировал бота."
-            )
+            await message.reply(t("admin.delivery_blocked"))
             return False
         except TelegramBadRequest as exc:
-            await message.reply(
-                f"⚠️ <b>Не удалось доставить сообщение пользователю:</b> <code>{escape_html(str(exc))}</code>"
-            )
+            await message.reply(t("admin.delivery_failed", error=escape_html(str(exc))))
             return False
 
         await self.db.save_message_link(
@@ -387,7 +376,6 @@ class TicketService:
             topic_msg_id=message.message_id,
         )
 
-        # Auto-claim if enabled and ticket is currently unassigned or new/closed
         if self.settings.auto_claim_on_reply and (
             ticket.assigned_admin_id is None or ticket.status in ("new", "closed")
         ):
@@ -425,7 +413,7 @@ class TicketService:
             await bot.send_message(
                 chat_id=self.settings.admin_group_id,
                 message_thread_id=updated.topic_id,
-                text=f"✋ {admin_label} взял(а) обращение в работу.",
+                text=t("admin.claimed", admin=admin_label),
             )
         return updated
 
@@ -444,7 +432,7 @@ class TicketService:
             await bot.send_message(
                 chat_id=self.settings.admin_group_id,
                 message_thread_id=updated.topic_id,
-                text=f"↩️ {admin_label} снял(а) назначение с обращения.",
+                text=t("admin.unclaimed", admin=admin_label),
             )
         return updated
 
@@ -460,7 +448,7 @@ class TicketService:
             await bot.send_message(
                 chat_id=self.settings.admin_group_id,
                 message_thread_id=updated.topic_id,
-                text=f"✅ Обращение закрыто ({admin_label}). Если пользователь напишет снова, тема откроется автоматически.",
+                text=t("admin.closed", admin=admin_label),
             )
             try:
                 await bot.close_forum_topic(
@@ -495,7 +483,7 @@ class TicketService:
             await bot.send_message(
                 chat_id=self.settings.admin_group_id,
                 message_thread_id=updated.topic_id,
-                text=f"🔓 Тема переоткрыта ({admin_label}).",
+                text=t("admin.reopened", admin=admin_label),
             )
         return updated
 
@@ -504,14 +492,11 @@ class TicketService:
         await self.refresh_card_and_topic(bot, updated)
         if updated.topic_id is not None:
             admin_label = format_person_label(admin.full_name, admin.username, admin.id)
-            if ban:
-                text = f"🚫 Пользователь заблокирован ({admin_label}). Его новые сообщения игнорируются."
-            else:
-                text = f"✅ Пользователь разблокирован ({admin_label})."
+            key = "admin.banned" if ban else "admin.unbanned"
             await bot.send_message(
                 chat_id=self.settings.admin_group_id,
                 message_thread_id=updated.topic_id,
-                text=text,
+                text=t(key, admin=admin_label),
             )
         return updated
 
@@ -523,16 +508,14 @@ class TicketService:
         *,
         override_username: str | None = None,
     ) -> DirectHandoffResult:
-        """
-        Hand off the ticket to a 1-on-1 direct chat between `admin` and `ticket.user_id`.
-        """
+        """Hand off the ticket to a 1-on-1 direct chat between `admin` and `ticket.user_id`."""
+        if not self.settings.direct_enabled:
+            return DirectHandoffResult(ok=False, message=t("direct.disabled"))
+
         contact_username: str | None = None
         if override_username:
             if not is_valid_telegram_username(override_username):
-                return DirectHandoffResult(
-                    ok=False,
-                    message="Некорректный @username. Пример: /direct @my_work_account",
-                )
+                return DirectHandoffResult(ok=False, message=t("direct.err_invalid_username"))
             contact_username = normalize_username(override_username)
         else:
             saved_contact = await self.db.get_admin_contact(admin.id)
@@ -543,21 +526,19 @@ class TicketService:
 
         if contact_username:
             admin_contact_url = f"https://t.me/{contact_username}"
-            user_btn_text = f"✉️ Написать @{contact_username} в ЛС"
+            user_btn_text = t("direct.user_btn_username", username=contact_username)
             admin_handle_text = f"@{escape_html(contact_username)}"
         else:
             admin_contact_url = f"tg://user?id={admin.id}"
-            user_btn_text = f"✉️ Написать {admin.first_name} в ЛС"
+            user_btn_text = t("direct.user_btn_name", first_name=admin.first_name)
             admin_handle_text = escape_html(admin.full_name)
 
-        user_notice = (
-            f"🤝 <b>Переход в личный чат с администратором</b>\n\n"
-            f"Администратор <b>{escape_html(admin.full_name)}</b> ({admin_handle_text}) "
-            f"приглашает вас продолжить общение лично один на один.\n\n"
-            f"Нажмите кнопку ниже, чтобы открыть личный диалог:"
+        user_notice = t(
+            "direct.user_notice",
+            admin_name=escape_html(admin.full_name),
+            admin_handle=admin_handle_text,
         )
 
-        # 1. Send direct link button to the user
         try:
             await bot.send_message(
                 chat_id=ticket.user_id,
@@ -568,26 +549,12 @@ class TicketService:
                 ),
             )
         except TelegramForbiddenError:
-            return DirectHandoffResult(
-                ok=False,
-                message="Пользователь заблокировал бота — отправить ему контакт не удалось.",
-            )
+            return DirectHandoffResult(ok=False, message=t("direct.err_user_blocked"))
         except TelegramBadRequest as exc:
             if any(err in str(exc).lower() for err in _PRIVACY_ERRORS):
-                return DirectHandoffResult(
-                    ok=False,
-                    message=(
-                        "У вас нет @username, а настройки приватности Telegram запрещают "
-                        "переход по вашему ID. Установите @username в Telegram или задайте "
-                        "рабочий аккаунт командой /setcontact @username (либо /direct @username)."
-                    ),
-                )
-            return DirectHandoffResult(
-                ok=False,
-                message=f"Ошибка Telegram при отправке контакта пользователю: {exc}",
-            )
+                return DirectHandoffResult(ok=False, message=t("direct.err_privacy"))
+            return DirectHandoffResult(ok=False, message=t("direct.err_telegram", error=str(exc)))
 
-        # 2. Update ticket status & assignee
         updated = await self.db.update_ticket_status(
             ticket.user_id,
             status="direct",
@@ -597,7 +564,6 @@ class TicketService:
         )
         await self.refresh_card_and_topic(bot, updated)
 
-        # 3. Send direct profile link to the admin topic (handling user privacy safely)
         if updated.topic_id is not None:
             user_url = build_user_profile_url(updated.user_id, updated.user_username)
             admin_label = format_person_label(
@@ -608,23 +574,17 @@ class TicketService:
             )
 
             topic_lines = [
-                "🤝 <b>Диалог переведён в личный контакт 1-на-1</b>",
+                t("direct.topic_handoff_title"),
                 "",
-                f"<b>Администратор:</b> {admin_label}",
-                f"<b>Пользователь:</b> {user_label} (<code>{updated.user_id}</code>)",
+                t("direct.topic_handoff_admin", admin=admin_label),
+                t("direct.topic_handoff_user", user=user_label, user_id=updated.user_id),
                 "",
-                "Пользователю отправлена кнопка для перехода к вам в ЛС.",
+                t("direct.topic_handoff_sent"),
             ]
             if not updated.user_username:
-                topic_lines.append(
-                    "<i>ℹ️ У пользователя нет @username — если профиль не открывается напрямую, "
-                    "он сам сможет написать вам первым по отправленной кнопке.</i>"
-                )
+                topic_lines.append(t("direct.topic_handoff_no_user_handle"))
             if not contact_username:
-                topic_lines.append(
-                    "<i>💡 Совет: задайте рабочий @username через /setcontact @username, "
-                    "чтобы ссылка всегда открывалась на любых устройствах.</i>"
-                )
+                topic_lines.append(t("direct.topic_handoff_tip_setcontact"))
 
             topic_text = "\n".join(topic_lines)
             try:
@@ -639,7 +599,6 @@ class TicketService:
                 )
             except TelegramBadRequest as exc:
                 if any(err in str(exc).lower() for err in _PRIVACY_ERRORS):
-                    # Retry without the tg://user button if the user restricts profile links
                     await bot.send_message(
                         chat_id=self.settings.admin_group_id,
                         message_thread_id=updated.topic_id,
@@ -652,7 +611,4 @@ class TicketService:
                 else:
                     logger.warning("Failed to post direct handoff notice in topic: %s", exc)
 
-        return DirectHandoffResult(
-            ok=True,
-            message="Контакт отправлен пользователю, диалог переведён в 1-на-1.",
-        )
+        return DirectHandoffResult(ok=True, message=t("direct.ok_toast"))

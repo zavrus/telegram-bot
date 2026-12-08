@@ -9,6 +9,7 @@ from aiogram.types import CallbackQuery, ContentType, Message
 
 from bot.config import Settings
 from bot.database import Database, Ticket
+from bot.i18n import t
 from bot.keyboards import TicketAction
 from bot.services.ticket_service import TicketService
 from bot.utils import is_internal_note
@@ -46,9 +47,6 @@ async def _get_topic_ticket(message: Message, settings: Settings, db: Database) 
     return await db.get_ticket_by_topic(message.message_thread_id)
 
 
-# === Inline button callbacks on ticket cards & handoff notices ===
-
-
 @router.callback_query(TicketAction.filter())
 async def handle_ticket_callback(
     callback: CallbackQuery,
@@ -59,16 +57,16 @@ async def handle_ticket_callback(
     ticket_service: TicketService,
 ) -> None:
     if callback.message is None or callback.message.chat.id != settings.admin_group_id:
-        await callback.answer("Недоступно в этом чате.", show_alert=True)
+        await callback.answer(t("admin.wrong_chat"), show_alert=True)
         return
 
     if not settings.is_admin_allowed(callback.from_user.id):
-        await callback.answer("У вас нет прав администратора.", show_alert=True)
+        await callback.answer(t("admin.no_permission"), show_alert=True)
         return
 
     ticket = await db.get_ticket_by_user(callback_data.user_id)
     if ticket is None:
-        await callback.answer("Обращение не найдено в базе.", show_alert=True)
+        await callback.answer(t("admin.ticket_not_found"), show_alert=True)
         return
 
     action = callback_data.action
@@ -76,30 +74,27 @@ async def handle_ticket_callback(
 
     if action == "claim":
         await ticket_service.claim_ticket(bot, ticket, admin)
-        await callback.answer("Вы взяли обращение в работу.")
+        await callback.answer(t("admin.claimed_toast"))
     elif action == "unclaim":
         await ticket_service.unclaim_ticket(bot, ticket, admin)
-        await callback.answer("Назначение снято.")
+        await callback.answer(t("admin.unclaimed_toast"))
     elif action == "direct":
         res = await ticket_service.initiate_direct_contact(bot, ticket, admin)
         await callback.answer(res.message, show_alert=not res.ok)
     elif action == "close":
         await ticket_service.close_ticket(bot, ticket, admin)
-        await callback.answer("Тема закрыта.")
+        await callback.answer(t("admin.closed_toast"))
     elif action == "reopen":
         await ticket_service.reopen_ticket(bot, ticket, admin)
-        await callback.answer("Тема переоткрыта.")
+        await callback.answer(t("admin.reopened_toast"))
     elif action == "ban":
         await ticket_service.set_banned(bot, ticket, admin, ban=True)
-        await callback.answer("Пользователь заблокирован.")
+        await callback.answer(t("admin.banned_toast"))
     elif action == "unban":
         await ticket_service.set_banned(bot, ticket, admin, ban=False)
-        await callback.answer("Пользователь разблокирован.")
+        await callback.answer(t("admin.unbanned_toast"))
     else:
-        await callback.answer("Неизвестное действие.")
-
-
-# === Topic slash commands ===
+        await callback.answer(t("admin.unknown_action"))
 
 
 @router.message(Command("claim"))
@@ -142,7 +137,9 @@ async def cmd_direct(
     ticket = await _get_topic_ticket(message, settings, db)
     if ticket is None or message.from_user is None:
         return
-    override_username = command.args.strip().split()[0] if command.args and command.args.strip() else None
+    override_username = (
+        command.args.strip().split()[0] if command.args and command.args.strip() else None
+    )
     res = await ticket_service.initiate_direct_contact(
         bot,
         ticket,
@@ -223,9 +220,6 @@ async def cmd_info(
     await ticket_service.refresh_card_and_topic(bot, ticket, resend_card=True)
 
 
-# === Admin message relay (Topic -> User) ===
-
-
 @router.message(F.content_type.in_(_ADMIN_RELAYABLE_TYPES))
 async def handle_admin_topic_message(
     message: Message,
@@ -243,17 +237,17 @@ async def handle_admin_topic_message(
     if not settings.is_admin_allowed(message.from_user.id):
         return
 
-    # Ignore commands (any unrecognized /cmd) and internal admin notes (# or !)
     raw_text = message.text or message.caption or ""
     if raw_text.lstrip().startswith("/") or is_internal_note(raw_text):
         return
 
     ticket = await db.get_ticket_by_topic(message.message_thread_id)
     if ticket is None:
-        # Not a user support topic (e.g., an internal admin discussion topic) — ignore
         return
 
     try:
         await ticket_service.relay_admin_message(bot, message, ticket)
     except TelegramBadRequest as exc:
-        logger.exception("Unexpected error relaying admin message in topic %s: %s", ticket.topic_id, exc)
+        logger.exception(
+            "Unexpected error relaying admin message in topic %s: %s", ticket.topic_id, exc
+        )

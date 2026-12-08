@@ -1,15 +1,45 @@
 from __future__ import annotations
 
 from aiogram.filters.callback_data import CallbackData
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
+)
 
 from bot.database import Ticket
+from bot.i18n import t
 from bot.utils import build_bot_deep_link
 
 
 class TicketAction(CallbackData, prefix="tk"):
     action: str  # claim, unclaim, direct, close, reopen, ban, unban
     user_id: int
+
+
+def build_main_menu_keyboard(
+    *,
+    orders_enabled: bool = True,
+    verify_enabled: bool = True,
+) -> ReplyKeyboardMarkup:
+    """Build Ukrainian main menu ReplyKeyboard for private user chats."""
+    rows: list[list[KeyboardButton]] = []
+    first_row: list[KeyboardButton] = []
+    if orders_enabled:
+        first_row.append(KeyboardButton(text=t("menu.order")))
+    first_row.append(KeyboardButton(text=t("menu.ask")))
+    rows.append(first_row)
+
+    second_row: list[KeyboardButton] = []
+    if verify_enabled:
+        second_row.append(KeyboardButton(text=t("menu.price")))
+    if orders_enabled:
+        second_row.append(KeyboardButton(text=t("menu.orders")))
+    if second_row:
+        rows.append(second_row)
+
+    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
 
 
 def build_channel_contact_keyboard(
@@ -39,7 +69,11 @@ def build_channel_contact_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def build_ticket_card_keyboard(ticket: Ticket) -> InlineKeyboardMarkup:
+def build_ticket_card_keyboard(
+    ticket: Ticket,
+    *,
+    direct_enabled: bool = False,
+) -> InlineKeyboardMarkup:
     """Build inline controls attached to the pinned card inside an admin topic."""
     rows: list[list[InlineKeyboardButton]] = []
 
@@ -47,7 +81,7 @@ def build_ticket_card_keyboard(ticket: Ticket) -> InlineKeyboardMarkup:
         rows.append(
             [
                 InlineKeyboardButton(
-                    text="✋ Взять в работу",
+                    text=t("btn.claim"),
                     callback_data=TicketAction(action="claim", user_id=ticket.user_id).pack(),
                 ),
             ]
@@ -56,37 +90,38 @@ def build_ticket_card_keyboard(ticket: Ticket) -> InlineKeyboardMarkup:
         rows.append(
             [
                 InlineKeyboardButton(
-                    text="🔄 Перехватить",
+                    text=t("btn.reclaim"),
                     callback_data=TicketAction(action="claim", user_id=ticket.user_id).pack(),
                 ),
                 InlineKeyboardButton(
-                    text="↩️ Снять с себя",
+                    text=t("btn.unclaim"),
                     callback_data=TicketAction(action="unclaim", user_id=ticket.user_id).pack(),
                 ),
             ]
         )
 
-    rows.append(
-        [
-            InlineKeyboardButton(
-                text="💬 Перейти в ЛС 1-на-1",
-                callback_data=TicketAction(action="direct", user_id=ticket.user_id).pack(),
-            )
-        ]
-    )
+    if direct_enabled:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=t("btn.direct"),
+                    callback_data=TicketAction(action="direct", user_id=ticket.user_id).pack(),
+                )
+            ]
+        )
 
     bottom_row: list[InlineKeyboardButton] = []
     if ticket.status == "closed":
         bottom_row.append(
             InlineKeyboardButton(
-                text="🔓 Открыть тему",
+                text=t("btn.reopen"),
                 callback_data=TicketAction(action="reopen", user_id=ticket.user_id).pack(),
             )
         )
     else:
         bottom_row.append(
             InlineKeyboardButton(
-                text="✅ Закрыть тему",
+                text=t("btn.close"),
                 callback_data=TicketAction(action="close", user_id=ticket.user_id).pack(),
             )
         )
@@ -94,14 +129,14 @@ def build_ticket_card_keyboard(ticket: Ticket) -> InlineKeyboardMarkup:
     if ticket.is_banned:
         bottom_row.append(
             InlineKeyboardButton(
-                text="✅ Разблокировать",
+                text=t("btn.unban"),
                 callback_data=TicketAction(action="unban", user_id=ticket.user_id).pack(),
             )
         )
     else:
         bottom_row.append(
             InlineKeyboardButton(
-                text="🚫 Заблокировать",
+                text=t("btn.ban"),
                 callback_data=TicketAction(action="ban", user_id=ticket.user_id).pack(),
             )
         )
@@ -117,9 +152,7 @@ def build_direct_user_keyboard(
 ) -> InlineKeyboardMarkup:
     """Inline button sent to the user to open a direct 1-on-1 chat with the admin."""
     return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=button_text, url=contact_url)]
-        ]
+        inline_keyboard=[[InlineKeyboardButton(text=button_text, url=contact_url)]]
     )
 
 
@@ -134,7 +167,7 @@ def build_direct_admin_keyboard(
         rows.append(
             [
                 InlineKeyboardButton(
-                    text="✉️ Открыть профиль пользователя",
+                    text=t("btn.open_user_profile"),
                     url=user_profile_url,
                 )
             ]
@@ -142,11 +175,11 @@ def build_direct_admin_keyboard(
     rows.append(
         [
             InlineKeyboardButton(
-                text="✅ Закрыть тему",
+                text=t("btn.close"),
                 callback_data=TicketAction(action="close", user_id=user_id).pack(),
             ),
             InlineKeyboardButton(
-                text="🔓 Вернуть в работу",
+                text=t("btn.reopen"),
                 callback_data=TicketAction(action="reopen", user_id=user_id).pack(),
             ),
         ]
@@ -160,7 +193,7 @@ def build_direct_request_keyboard(user_id: int) -> InlineKeyboardMarkup:
         inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text="💬 Поделиться моим контактом (1-на-1)",
+                    text=t("btn.share_contact"),
                     callback_data=TicketAction(action="direct", user_id=user_id).pack(),
                 )
             ]

@@ -14,7 +14,7 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-@dataclass(slots=True)
+@dataclass
 class Ticket:
     user_id: int
     topic_id: int | None
@@ -32,7 +32,7 @@ class Ticket:
     updated_at: str
 
 
-@dataclass(slots=True)
+@dataclass
 class ChannelPost:
     channel_id: int
     message_id: int
@@ -43,7 +43,7 @@ class ChannelPost:
     created_at: str
 
 
-@dataclass(slots=True)
+@dataclass
 class AdminContact:
     admin_id: int
     contact_username: str
@@ -51,7 +51,7 @@ class AdminContact:
     updated_at: str
 
 
-@dataclass(slots=True)
+@dataclass
 class TicketStats:
     total: int
     new: int
@@ -506,7 +506,7 @@ class Database:
                         THEN '@' || assigned_admin_username
                         ELSE assigned_admin_name
                     END,
-                    'Не назначен'
+                    '—'
                 ) AS admin_label,
                 COUNT(*) AS cnt
             FROM tickets
