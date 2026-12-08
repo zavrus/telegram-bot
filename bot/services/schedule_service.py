@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime, time, timedelta, timezone
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot
@@ -11,6 +12,10 @@ from bot.config import Settings
 from bot.database import Database
 from bot.i18n import t
 from bot.services.topics_service import ServiceTopicsManager
+
+if TYPE_CHECKING:
+    from bot.services.novaposhta_service import NovaPoshtaClient
+    from bot.services.order_service import OrderService
 
 logger = logging.getLogger(__name__)
 
@@ -119,12 +124,16 @@ class ScheduleService:
         settings: Settings,
         topics_service: ServiceTopicsManager,
         *,
+        np_client: NovaPoshtaClient | None = None,
+        order_service: OrderService | None = None,
         offhours_cooldown_hours: int = 6,
         sla_check_interval_seconds: int = 60,
     ) -> None:
         self.db = db
         self.settings = settings
         self.topics_service = topics_service
+        self.np_client = np_client
+        self.order_service = order_service
         self.schedule = WorkSchedule(
             work_hours=settings.work_hours,
             work_days=settings.work_days,
@@ -132,6 +141,7 @@ class ScheduleService:
         )
         self._offhours_cooldown = timedelta(hours=offhours_cooldown_hours)
         self._sla_interval = sla_check_interval_seconds
+        self._np_interval = timedelta(hours=max(1, settings.np_tracking_interval_hours))
         self._task: asyncio.Task[None] | None = None
 
     def is_working_time(self, now_utc: datetime | None = None) -> bool:
@@ -219,15 +229,76 @@ class ScheduleService:
 
         return notified
 
+    async def check_novaposhta_tracking_once(
+        self,
+        bot: Bot,
+        *,
+        now_utc: datetime | None = None,
+        force: bool = False,
+    ) -> int:
+        """
+        Poll Nova Poshta TTN statuses at most once every `np_tracking_interval_hours` (default 3h).
+        Automatically transitions delivered orders to 'delivered'.
+        Returns count of orders auto-marked as delivered.
+        """
+        if self.np_client is None or self.order_service is None or not self.np_client.is_configured:
+            return 0
+
+        now = now_utc or datetime.now(timezone.utc)
+        if not force:
+            last_str = await self.db.get_setting("last_np_tracking_at")
+            if last_str:
+                try:
+                    last_dt = datetime.fromisoformat(last_str)
+                    if last_dt.tzinfo is None:
+                        last_dt = last_dt.replace(tzinfo=timezone.utc)
+                    if (now - last_dt) < self._np_interval:
+                        return 0
+                except ValueError:
+                    pass
+
+        await self.db.set_setting("last_np_tracking_at", now.isoformat(timespec="seconds"))
+
+        shipped = await self.db.list_shipped_orders_with_ttn()
+        if not shipped:
+            return 0
+
+        ttns = [o.ttn for o in shipped if o.ttn]
+        statuses = await self.np_client.track_documents(ttns)
+        delivered_count = 0
+
+        for order in shipped:
+            if not order.ttn:
+                continue
+            st = statuses.get(order.ttn)
+            if st and st.is_delivered:
+                ok, _, _ = await self.order_service.transition_order_status(
+                    bot,
+                    order.id,
+                    target_status="delivered",
+                    admin_id=None,
+                )
+                if ok:
+                    delivered_count += 1
+                    logger.info(
+                        "Order %s (TTN %s) auto-marked delivered via Nova Poshta API (code=%s)",
+                        order.id,
+                        order.ttn,
+                        st.status_code,
+                    )
+
+        return delivered_count
+
     async def _loop(self, bot: Bot) -> None:
         while True:
             try:
                 await asyncio.sleep(self._sla_interval)
                 await self.check_sla_once(bot)
+                await self.check_novaposhta_tracking_once(bot)
             except asyncio.CancelledError:
                 break
             except Exception as exc:  # noqa: BLE001
-                logger.exception("Error in SLA background scheduler: %s", exc)
+                logger.exception("Error in background scheduler: %s", exc)
                 await self.topics_service.report_error(
                     bot,
                     source="ScheduleService",

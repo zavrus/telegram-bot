@@ -62,6 +62,11 @@ class Settings:
     brands_path: Path
     catalog_path: Path
     log_level: str
+    np_tracking_interval_hours: int = 3
+    backup_enabled: bool = True
+    backup_time: str = "03:00"
+    backup_retention: int = 14
+    templates_path: Path = Path("templates_uk.yaml")
 
     def is_admin_allowed(self, user_id: int) -> bool:
         """Return True if user_id is permitted to act as admin inside ADMIN_GROUP_ID."""
@@ -118,6 +123,16 @@ def load_settings(env_path: str | Path | None = None) -> Settings:
         verify_enabled=_parse_bool(os.getenv("VERIFY_ENABLED"), default=True),
         reserve_copy_enabled=_parse_bool(os.getenv("RESERVE_COPY_ENABLED"), default=False),
         nova_poshta_api_key=os.getenv("NOVA_POSHTA_API_KEY", "").strip(),
+        np_tracking_interval_hours=int(
+            os.getenv("NP_TRACKING_INTERVAL_HOURS", "3").strip() or "3"
+        ),
+        backup_enabled=_parse_bool(os.getenv("BACKUP_ENABLED"), default=True),
+        backup_time=os.getenv("BACKUP_TIME", "03:00").strip() or "03:00",
+        backup_retention=int(os.getenv("BACKUP_RETENTION", "14").strip() or "14"),
+        templates_path=Path(
+            os.getenv("TEMPLATES_PATH", str(root_dir / "templates_uk.yaml")).strip()
+            or str(root_dir / "templates_uk.yaml")
+        ),
         post_btn_order=_parse_bool(os.getenv("POST_BTN_ORDER"), default=True),
         post_btn_ask=_parse_bool(os.getenv("POST_BTN_ASK"), default=True),
         post_btn_price=_parse_bool(os.getenv("POST_BTN_PRICE"), default=True),

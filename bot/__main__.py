@@ -21,6 +21,7 @@ from bot.database import Database
 from bot.fsm_storage import SQLiteFSMStorage
 from bot.handlers import register_routers
 from bot.i18n import get_locale_store, t
+from bot.services.novaposhta_service import NovaPoshtaClient
 from bot.services.order_service import OrderService
 from bot.services.schedule_service import ScheduleService
 from bot.services.ticket_service import TicketService
@@ -133,10 +134,13 @@ async def run_bot() -> None:
         topics_service=topics_service,
     )
 
+    np_client = NovaPoshtaClient(settings.nova_poshta_api_key)
     schedule_service = ScheduleService(
         db=db,
         settings=settings,
         topics_service=topics_service,
+        np_client=np_client,
+        order_service=order_service,
     )
 
     @dp.errors()
@@ -162,6 +166,7 @@ async def run_bot() -> None:
         dp["order_service"] = order_service
         dp["verify_service"] = verify_service
         dp["schedule_service"] = schedule_service
+        dp["np_client"] = np_client
         dp["brand_registry"] = brand_registry
         dp["catalog"] = catalog
         dp["bot_username"] = me.username

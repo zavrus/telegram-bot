@@ -1061,6 +1061,17 @@ class Database:
             rows = await cursor.fetchall()
         return [self._row_to_order(r) for r in rows]
 
+    async def list_shipped_orders_with_ttn(self) -> list[Order]:
+        async with self.conn.execute(
+            """
+            SELECT * FROM orders
+            WHERE status = 'shipped' AND ttn IS NOT NULL AND TRIM(ttn) != ''
+            ORDER BY seq ASC
+            """
+        ) as cursor:
+            rows = await cursor.fetchall()
+        return [self._row_to_order(r) for r in rows]
+
     async def set_order_card_msg_ids(self, order_id: str, card_msg_ids: dict[str, int]) -> None:
         now = _utc_now_iso()
         await self.conn.execute(

@@ -22,6 +22,7 @@ from bot.config import Settings
 from bot.database import Database
 from bot.i18n import t
 from bot.keyboards import build_main_menu_keyboard
+from bot.services.novaposhta_service import NovaPoshtaClient
 from bot.services.order_service import (
     OrderService,
     OrderStatusAction,
@@ -52,6 +53,8 @@ class OrderStates(StatesGroup):
     reuse_contact = State()
     enter_phone = State()
     enter_recipient = State()
+    np_city = State()
+    np_warehouse = State()
     enter_delivery = State()
     choose_payment = State()
     enter_comment = State()
@@ -201,7 +204,24 @@ async def _show_recipient(target: Message, state: FSMContext) -> None:
     await target.answer(t("order.recipient"), reply_markup=_text_step_keyboard())
 
 
-async def _show_delivery(target: Message, state: FSMContext) -> None:
+async def _show_delivery(
+    target: Message,
+    state: FSMContext,
+    np_client: NovaPoshtaClient | None = None,
+    *,
+    force_manual: bool = False,
+) -> None:
+    if not force_manual and np_client is not None and np_client.is_configured:
+        await state.set_state(OrderStates.np_city)
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text=t("order.np_btn_manual"), callback_data="ordw:np:manual")],
+                _nav_inline_row(include_back=True),
+            ]
+        )
+        await target.answer(t("order.np_city_prompt"), reply_markup=kb)
+        return
+
     await state.set_state(OrderStates.enter_delivery)
     await target.answer(t("order.delivery"), reply_markup=_text_step_keyboard())
 
@@ -427,13 +447,22 @@ async def _go_back(
         await _show_qty(target, state, edit=False)
     elif current == OrderStates.enter_recipient.state:
         await _show_contact_or_reuse(target, state, db, user_id, force_manual=True)
-    elif current == OrderStates.enter_delivery.state:
+    elif current in (OrderStates.np_city.state, OrderStates.enter_delivery.state):
         await _show_recipient(target, state)
+    elif current == OrderStates.np_warehouse.state:
+        await state.set_state(OrderStates.np_city)
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text=t("order.np_btn_manual"), callback_data="ordw:np:manual")],
+                _nav_inline_row(include_back=True),
+            ]
+        )
+        await target.answer(t("order.np_city_prompt"), reply_markup=kb)
     elif current == OrderStates.choose_payment.state:
         if data.get("reused_contact"):
             await _show_contact_or_reuse(target, state, db, user_id, force_manual=False)
         else:
-            await _show_delivery(target, state)
+            await _show_delivery(target, state, force_manual=True)
     elif current == OrderStates.enter_comment.state:
         await _show_payment(target, state, edit=edit)
     elif current == OrderStates.confirm.state:
@@ -626,13 +655,131 @@ async def msg_enter_phone(message: Message, state: FSMContext, settings: Setting
 
 
 @router.message(OrderStates.enter_recipient)
-async def msg_enter_recipient(message: Message, state: FSMContext) -> None:
+async def msg_enter_recipient(
+    message: Message,
+    state: FSMContext,
+    np_client: NovaPoshtaClient | None = None,
+) -> None:
     text = (message.text or "").strip()
     if len(text) < 2:
         await message.answer(t("order.recipient_invalid"), reply_markup=_text_step_keyboard())
         return
     await state.update_data(recipient=text)
-    await _show_delivery(message, state)
+    await _show_delivery(message, state, np_client=np_client)
+
+
+@router.callback_query(StateFilter(OrderStates.np_city, OrderStates.np_warehouse), F.data == "ordw:np:manual")
+async def cb_np_manual_fallback(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    if callback.message:
+        await _show_delivery(callback.message, state, force_manual=True)
+
+
+@router.message(OrderStates.np_city)
+async def msg_np_city(
+    message: Message,
+    state: FSMContext,
+    np_client: NovaPoshtaClient,
+) -> None:
+    query = (message.text or "").strip()
+    cities = await np_client.search_cities(query, limit=8)
+    if not cities:
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text=t("order.np_btn_manual"), callback_data="ordw:np:manual")],
+                _nav_inline_row(include_back=True),
+            ]
+        )
+        await message.answer(t("order.np_city_not_found"), reply_markup=kb)
+        return
+
+    city_choices = [{"ref": c.delivery_city_ref, "label": c.label} for c in cities]
+    await state.update_data(np_cities=city_choices)
+    rows = [
+        [InlineKeyboardButton(text=c["label"][:60], callback_data=f"ordw:npc:{idx}")]
+        for idx, c in enumerate(city_choices)
+    ]
+    rows.append([InlineKeyboardButton(text=t("order.np_btn_manual"), callback_data="ordw:np:manual")])
+    rows.append(_nav_inline_row(include_back=True))
+    await message.answer(t("order.np_city_choose"), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(OrderStates.np_city, F.data.startswith("ordw:npc:"))
+async def cb_np_city_selected(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    assert callback.data is not None
+    idx = int(callback.data.split("ordw:npc:", 1)[1])
+    data = await state.get_data()
+    choices = data.get("np_cities") or []
+    if idx < 0 or idx >= len(choices):
+        return
+    selected = choices[idx]
+    await state.update_data(np_city_ref=selected["ref"], np_city_name=selected["label"])
+    await state.set_state(OrderStates.np_warehouse)
+    kb = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=t("order.np_btn_manual"), callback_data="ordw:np:manual")],
+            _nav_inline_row(include_back=True),
+        ]
+    )
+    if callback.message:
+        await callback.message.edit_text(
+            t("order.np_warehouse_prompt", city=escape_html(selected["label"])),
+            reply_markup=kb,
+        )
+
+
+@router.message(OrderStates.np_warehouse)
+async def msg_np_warehouse(
+    message: Message,
+    state: FSMContext,
+    np_client: NovaPoshtaClient,
+) -> None:
+    data = await state.get_data()
+    city_ref = str(data.get("np_city_ref") or "")
+    city_name = str(data.get("np_city_name") or "")
+    query = (message.text or "").strip()
+
+    warehouses = await np_client.search_warehouses(city_ref, query=query, limit=10)
+    if not warehouses:
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text=t("order.np_btn_manual"), callback_data="ordw:np:manual")],
+                _nav_inline_row(include_back=True),
+            ]
+        )
+        await message.answer(t("order.np_warehouse_not_found"), reply_markup=kb)
+        return
+
+    wh_choices = [{"desc": w.description} for w in warehouses]
+    await state.update_data(np_warehouses=wh_choices)
+    rows = [
+        [InlineKeyboardButton(text=w["desc"][:60], callback_data=f"ordw:npw:{idx}")]
+        for idx, w in enumerate(wh_choices)
+    ]
+    rows.append([InlineKeyboardButton(text=t("order.np_btn_manual"), callback_data="ordw:np:manual")])
+    rows.append(_nav_inline_row(include_back=True))
+    await message.answer(
+        t("order.np_warehouse_choose", city=escape_html(city_name)),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+    )
+
+
+@router.callback_query(OrderStates.np_warehouse, F.data.startswith("ordw:npw:"))
+async def cb_np_warehouse_selected(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    assert callback.data is not None
+    idx = int(callback.data.split("ordw:npw:", 1)[1])
+    data = await state.get_data()
+    choices = data.get("np_warehouses") or []
+    if idx < 0 or idx >= len(choices):
+        return
+    city_name = str(data.get("np_city_name") or "")
+    wh_desc = str(choices[idx]["desc"])
+    full_delivery = f"{city_name}, {wh_desc}" if city_name and city_name not in wh_desc else wh_desc
+    await state.update_data(delivery=full_delivery)
+    if callback.message:
+        await _show_payment(callback.message, state, edit=True)
 
 
 @router.message(OrderStates.enter_delivery)
