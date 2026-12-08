@@ -94,6 +94,24 @@ CREATE TABLE IF NOT EXISTS tickets (
 CREATE INDEX IF NOT EXISTS idx_tickets_topic_id ON tickets (topic_id);
 CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets (status);
 
+CREATE TABLE IF NOT EXISTS posts (
+    channel_id       INTEGER NOT NULL,
+    post_id          INTEGER NOT NULL,
+    channel_username TEXT,
+    channel_title    TEXT,
+    brand            TEXT,
+    excerpt          TEXT,
+    has_buttons      INTEGER NOT NULL DEFAULT 1,
+    media_group_id   TEXT,
+    created_at       TEXT NOT NULL,
+    PRIMARY KEY (channel_id, post_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_posts_media_group
+    ON posts (channel_id, media_group_id);
+CREATE INDEX IF NOT EXISTS idx_posts_post_id
+    ON posts (post_id);
+
 CREATE TABLE IF NOT EXISTS channel_posts (
     channel_id       INTEGER NOT NULL,
     message_id       INTEGER NOT NULL,
@@ -162,6 +180,19 @@ class Database:
         await self._ensure_column("tickets", "last_user_message_at", "TEXT")
         await self._ensure_column("channel_posts", "has_buttons", "INTEGER NOT NULL DEFAULT 1")
         await self._ensure_column("channel_posts", "brand", "TEXT")
+        # Backfill legacy channel_posts into posts without overwriting newer entries
+        await self.conn.execute(
+            """
+            INSERT OR IGNORE INTO posts (
+                channel_id, post_id, channel_username, channel_title,
+                brand, excerpt, has_buttons, media_group_id, created_at
+            )
+            SELECT
+                channel_id, message_id, channel_username, channel_title,
+                brand, preview_text, has_buttons, media_group_id, created_at
+            FROM channel_posts
+            """
+        )
 
     async def close(self) -> None:
         if self._conn is not None:
@@ -390,9 +421,9 @@ class Database:
         now = _utc_now_iso()
         await self.conn.execute(
             """
-            INSERT OR REPLACE INTO channel_posts (
-                channel_id, message_id, channel_username, channel_title,
-                preview_text, media_group_id, has_buttons, brand, created_at
+            INSERT OR REPLACE INTO posts (
+                channel_id, post_id, channel_username, channel_title,
+                brand, excerpt, has_buttons, media_group_id, created_at
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
@@ -401,10 +432,10 @@ class Database:
                 message_id,
                 channel_username,
                 channel_title,
-                preview_text,
-                media_group_id,
-                1 if has_buttons else 0,
                 brand,
+                preview_text,
+                1 if has_buttons else 0,
+                media_group_id,
                 now,
             ),
         )
@@ -413,7 +444,7 @@ class Database:
     async def is_media_group_processed(self, channel_id: int, media_group_id: str) -> bool:
         async with self.conn.execute(
             """
-            SELECT 1 FROM channel_posts
+            SELECT 1 FROM posts
             WHERE channel_id = ? AND media_group_id = ?
             LIMIT 1
             """,
@@ -421,29 +452,31 @@ class Database:
         ) as cursor:
             return (await cursor.fetchone()) is not None
 
-    async def get_channel_post(self, channel_id: int, message_id: int) -> ChannelPost | None:
-        async with self.conn.execute(
-            """
-            SELECT * FROM channel_posts
-            WHERE channel_id = ? AND message_id = ?
-            """,
-            (channel_id, message_id),
-        ) as cursor:
-            row = await cursor.fetchone()
-        if not row:
-            return None
+    @staticmethod
+    def _row_to_post(row: aiosqlite.Row) -> ChannelPost:
         keys = set(row.keys())
         return ChannelPost(
             channel_id=row["channel_id"],
-            message_id=row["message_id"],
+            message_id=row["post_id"],
             channel_username=row["channel_username"],
             channel_title=row["channel_title"],
-            preview_text=row["preview_text"],
+            preview_text=row["excerpt"],
             media_group_id=row["media_group_id"],
             created_at=row["created_at"],
             has_buttons=bool(row["has_buttons"]) if "has_buttons" in keys else True,
             brand=row["brand"] if "brand" in keys else None,
         )
+
+    async def get_channel_post(self, channel_id: int, message_id: int) -> ChannelPost | None:
+        async with self.conn.execute(
+            """
+            SELECT * FROM posts
+            WHERE channel_id = ? AND post_id = ?
+            """,
+            (channel_id, message_id),
+        ) as cursor:
+            row = await cursor.fetchone()
+        return self._row_to_post(row) if row else None
 
     async def get_channel_post_by_id(
         self, message_id: int, preferred_channel_id: int | None = None
@@ -454,28 +487,15 @@ class Database:
                 return post
         async with self.conn.execute(
             """
-            SELECT * FROM channel_posts
-            WHERE message_id = ?
+            SELECT * FROM posts
+            WHERE post_id = ?
             ORDER BY created_at DESC
             LIMIT 1
             """,
             (message_id,),
         ) as cursor:
             row = await cursor.fetchone()
-        if not row:
-            return None
-        keys = set(row.keys())
-        return ChannelPost(
-            channel_id=row["channel_id"],
-            message_id=row["message_id"],
-            channel_username=row["channel_username"],
-            channel_title=row["channel_title"],
-            preview_text=row["preview_text"],
-            media_group_id=row["media_group_id"],
-            created_at=row["created_at"],
-            has_buttons=bool(row["has_buttons"]) if "has_buttons" in keys else True,
-            brand=row["brand"] if "brand" in keys else None,
-        )
+        return self._row_to_post(row) if row else None
 
     # --- Message reply mapping ---
 

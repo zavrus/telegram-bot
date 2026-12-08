@@ -8,6 +8,7 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import ContentType, Message
 
+from bot.catalog import BrandRegistry
 from bot.config import Settings
 from bot.database import Database
 from bot.i18n import t
@@ -51,6 +52,7 @@ async def cmd_start(
     settings: Settings,
     db: Database,
     ticket_service: TicketService,
+    brand_registry: BrandRegistry,
 ) -> None:
     assert message.from_user is not None
     user = message.from_user
@@ -72,7 +74,9 @@ async def cmd_start(
             else:
                 src_channel_id = settings.primary_channel_id
 
-    src_brand = post.brand if post else None
+    src_brand = (post.brand if post else None) or brand_registry.detect_brand_from_source(
+        parsed.source
+    )
     src_label = parsed.source or (t("source.channel") if src_post_id is not None else None)
 
     ticket = await db.upsert_user_profile(

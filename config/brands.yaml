@@ -1,0 +1,8 @@
+# Мапа хештегів постів на бренди Korus Pro
+# Хештеги перевіряються без урахування регістру.
+
+brands:
+  "#korus": Korus
+  "#vector": Vector
+  "#pressensa": Pressensa
+  "#tbtc": TBTC

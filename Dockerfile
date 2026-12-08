@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY bot ./bot
 COPY locales ./locales
+COPY config ./config
 
 RUN mkdir -p /app/data
 

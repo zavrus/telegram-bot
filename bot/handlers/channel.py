@@ -8,6 +8,7 @@ from aiogram import Bot, Router
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.types import ContentType, Message
 
+from bot.catalog import BrandRegistry
 from bot.config import Settings
 from bot.database import Database
 from bot.keyboards import build_channel_intent_keyboard
@@ -60,6 +61,7 @@ async def handle_channel_post(
     settings: Settings,
     db: Database,
     bot_username: str,
+    brand_registry: BrandRegistry,
 ) -> None:
     if not settings.auto_sign_channel_posts:
         return
@@ -73,6 +75,7 @@ async def handle_channel_post(
     raw_text = message.text or message.caption or ""
     preview = truncate_text(raw_text, 160) if raw_text else None
     mode = detect_post_button_mode(raw_text)
+    brand = brand_registry.detect_brand(raw_text)
     include_order = settings.post_btn_order and settings.orders_enabled
     include_ask = settings.post_btn_ask
     include_price = settings.post_btn_price and settings.verify_enabled
@@ -94,6 +97,7 @@ async def handle_channel_post(
                 preview_text=preview,
                 media_group_id=message.media_group_id,
                 has_buttons=(mode != "none"),
+                brand=brand,
             )
             _mark_media_group_seen(mg_key)
 
@@ -153,6 +157,7 @@ async def handle_channel_post(
         preview_text=preview,
         media_group_id=None,
         has_buttons=(mode != "none"),
+        brand=brand,
     )
 
     if mode == "none":

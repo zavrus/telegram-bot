@@ -14,6 +14,7 @@ from aiogram.types import (
     BotCommandScopeChat,
 )
 
+from bot.catalog import BrandRegistry, Catalog
 from bot.config import Settings, load_settings
 from bot.database import Database
 from bot.handlers import register_routers
@@ -108,6 +109,8 @@ async def run_bot() -> None:
     dp = Dispatcher()
 
     ticket_service = TicketService(db=db, settings=settings)
+    brand_registry = BrandRegistry(settings.brands_path)
+    catalog = Catalog(settings.catalog_path)
 
     try:
         me = await bot.get_me()
@@ -119,6 +122,8 @@ async def run_bot() -> None:
         dp["settings"] = settings
         dp["db"] = db
         dp["ticket_service"] = ticket_service
+        dp["brand_registry"] = brand_registry
+        dp["catalog"] = catalog
         dp["bot_username"] = me.username
 
         register_routers(dp)
