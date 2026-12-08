@@ -16,6 +16,7 @@ from aiogram.types import (
 from bot.config import Settings
 from bot.database import Database
 from bot.i18n import t
+from bot.services.topics_service import ServiceTopicsManager
 from bot.utils import escape_html, is_valid_telegram_username, normalize_username
 
 logger = logging.getLogger(__name__)
@@ -157,6 +158,7 @@ async def cmd_status(
     message: Message,
     bot: Bot,
     settings: Settings,
+    topics_service: ServiceTopicsManager,
 ) -> None:
     if not _is_authorized_admin_group(message, settings):
         return
@@ -202,6 +204,46 @@ async def cmd_status(
                 lines.append(
                     "  " + t("admin.status_channel_err", channel_id=ch_id, error=escape_html(str(exc)))
                 )
+
+    # Reserve channel check
+    lines.append("")
+    lines.append(t("admin.status_reserve_title"))
+    if settings.reserve_channel_id is None:
+        lines.append("  " + t("admin.status_reserve_none"))
+    else:
+        try:
+            rch = await bot.get_chat(settings.reserve_channel_id)
+            rmember = await bot.get_chat_member(settings.reserve_channel_id, me.id)
+            can_post = isinstance(rmember, ChatMemberOwner) or (
+                isinstance(rmember, ChatMemberAdministrator) and bool(rmember.can_post_messages)
+            )
+            rtitle = escape_html(rch.title or str(settings.reserve_channel_id))
+            key = "admin.status_reserve_ok" if can_post else "admin.status_reserve_fail"
+            lines.append("  " + t(key, title=rtitle, channel_id=settings.reserve_channel_id))
+        except (TelegramBadRequest, TelegramForbiddenError) as exc:
+            lines.append(
+                "  "
+                + t(
+                    "admin.status_channel_err",
+                    channel_id=settings.reserve_channel_id,
+                    error=escape_html(str(exc)),
+                )
+            )
+
+    # Service topics check
+    lines.append("")
+    lines.append(t("admin.status_service_topics_title"))
+    topic_map = await topics_service.inspect_topics()
+    for kind, label_key in (
+        ("new", "topics.new"),
+        ("orders", "topics.orders"),
+        ("verify", "topics.verify"),
+        ("system", "topics.system"),
+    ):
+        tid = topic_map.get(kind)  # type: ignore[arg-type]
+        icon = "✅" if tid is not None else "❌"
+        tid_str = f"<code>{tid}</code>" if tid is not None else "—"
+        lines.append(f"  {icon} {t(label_key)}: {tid_str}")
 
     lines.extend(
         [

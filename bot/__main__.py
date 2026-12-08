@@ -12,6 +12,7 @@ from aiogram.types import (
     BotCommand,
     BotCommandScopeAllPrivateChats,
     BotCommandScopeChat,
+    ErrorEvent,
 )
 
 from bot.catalog import BrandRegistry, Catalog
@@ -22,6 +23,7 @@ from bot.handlers import register_routers
 from bot.i18n import get_locale_store, t
 from bot.services.order_service import OrderService
 from bot.services.ticket_service import TicketService
+from bot.services.topics_service import ServiceTopicsManager
 from bot.services.verify_service import VerifyService
 
 logger = logging.getLogger(__name__)
@@ -114,14 +116,30 @@ async def run_bot() -> None:
 
     brand_registry = BrandRegistry(settings.brands_path)
     catalog = Catalog(settings.catalog_path)
-    ticket_service = TicketService(db=db, settings=settings)
-    order_service = OrderService(db=db, settings=settings, ticket_service=ticket_service)
+    topics_service = ServiceTopicsManager(db=db, settings=settings)
+    ticket_service = TicketService(db=db, settings=settings, topics_service=topics_service)
+    order_service = OrderService(
+        db=db,
+        settings=settings,
+        ticket_service=ticket_service,
+        topics_service=topics_service,
+    )
     verify_service = VerifyService(
         db=db,
         settings=settings,
         catalog=catalog,
         ticket_service=ticket_service,
+        topics_service=topics_service,
     )
+
+    @dp.errors()
+    async def handle_unhandled_error(event: ErrorEvent) -> None:
+        logger.exception("Unhandled error in update %s: %s", event.update.update_id, event.exception)
+        await topics_service.report_error(
+            bot,
+            source=type(event.exception).__name__,
+            error_text=str(event.exception),
+        )
 
     try:
         me = await bot.get_me()
@@ -132,6 +150,7 @@ async def run_bot() -> None:
 
         dp["settings"] = settings
         dp["db"] = db
+        dp["topics_service"] = topics_service
         dp["ticket_service"] = ticket_service
         dp["order_service"] = order_service
         dp["verify_service"] = verify_service
@@ -141,6 +160,7 @@ async def run_bot() -> None:
 
         register_routers(dp)
         await _configure_bot_commands(bot, settings)
+        await topics_service.ensure_all_topics(bot)
 
         await dp.start_polling(
             bot,

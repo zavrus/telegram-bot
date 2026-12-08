@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
@@ -27,6 +28,9 @@ from bot.utils import (
     normalize_username,
     render_ticket_card,
 )
+
+if TYPE_CHECKING:
+    from bot.services.topics_service import ServiceTopicsManager
 
 logger = logging.getLogger(__name__)
 
@@ -59,9 +63,15 @@ class UserRelayResult:
 class TicketService:
     """Coordinates user tickets, Telegram Forum Topics, pinned control cards, and 1-on-1 handoffs."""
 
-    def __init__(self, db: Database, settings: Settings) -> None:
+    def __init__(
+        self,
+        db: Database,
+        settings: Settings,
+        topics_service: ServiceTopicsManager | None = None,
+    ) -> None:
         self.db = db
         self.settings = settings
+        self.topics_service = topics_service
         self._user_locks: dict[int, asyncio.Lock] = {}
 
     def _get_lock(self, user_id: int) -> asyncio.Lock:
@@ -223,6 +233,8 @@ class TicketService:
 
             if ticket.topic_id is None:
                 ticket = await self._create_topic_and_card(bot, ticket)
+                if self.topics_service is not None:
+                    await self.topics_service.notify_new_ticket(bot, ticket)
                 return ticket, True, False
 
             reopened = False
@@ -236,6 +248,8 @@ class TicketService:
                     if any(err in str(exc).lower() for err in _DELETED_TOPIC_ERRORS):
                         ticket = await self.db.update_ticket_status(ticket.user_id, status="new")
                         ticket = await self._create_topic_and_card(bot, ticket)
+                        if self.topics_service is not None:
+                            await self.topics_service.notify_new_ticket(bot, ticket)
                         return ticket, True, False
                     if "topic_not_modified" not in str(exc).lower():
                         logger.debug("Reopen topic notice: %s", exc)
@@ -257,6 +271,8 @@ class TicketService:
                     )
                 except TelegramBadRequest:
                     pass
+                if self.topics_service is not None:
+                    await self.topics_service.notify_new_ticket(bot, ticket)
 
             return ticket, False, reopened
 
