@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -8,6 +9,8 @@ from typing import Literal
 import aiosqlite
 
 TicketStatus = Literal["new", "in_progress", "direct", "closed"]
+OrderStatus = Literal["new", "confirmed", "shipped", "delivered", "cancelled"]
+VerifyStatus = Literal["none", "pending", "approved", "rejected"]
 
 
 def _utc_now_iso() -> str:
@@ -68,6 +71,67 @@ class TicketStats:
     closed: int
     banned: int
     by_admin: list[tuple[str, int]]
+    orders_total: int = 0
+    orders_new: int = 0
+
+
+@dataclass
+class UserProfile:
+    user_id: int
+    full_name: str
+    username: str | None
+    phone: str | None
+    role: str | None
+    city: str | None
+    verify_status: VerifyStatus
+    verify_doc_file_id: str | None
+    verify_card_msg_id: int | None
+    source: str | None
+    last_recipient: str | None
+    last_delivery: str | None
+    last_offhours_reply_at: str | None
+    broadcast_opt_out: bool
+    created_at: str
+    updated_at: str
+
+
+@dataclass
+class Order:
+    id: str
+    user_id: int
+    post_id: int | None
+    brand: str | None
+    product: str
+    qty: int
+    recipient: str
+    phone: str
+    delivery: str
+    payment: str
+    comment: str | None
+    status: OrderStatus
+    ttn: str | None
+    card_msg_ids: dict[str, int] = field(default_factory=dict)
+    created_at: str = ""
+    updated_at: str = ""
+
+
+@dataclass
+class OrderEvent:
+    id: int
+    order_id: str
+    status: str
+    admin_id: int | None
+    note: str | None
+    at: str
+
+
+@dataclass
+class PriceItem:
+    brand: str
+    file_id: str | None
+    caption: str | None
+    updated_by: int | None
+    updated_at: str
 
 
 SCHEMA_SQL = """
@@ -144,6 +208,80 @@ CREATE TABLE IF NOT EXISTS admin_contacts (
     contact_username TEXT NOT NULL,
     display_name     TEXT,
     updated_at       TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    user_id                INTEGER PRIMARY KEY,
+    full_name              TEXT NOT NULL DEFAULT '',
+    username               TEXT,
+    phone                  TEXT,
+    role                   TEXT,
+    city                   TEXT,
+    verify_status          TEXT NOT NULL DEFAULT 'none',
+    verify_doc_file_id     TEXT,
+    verify_card_msg_id     INTEGER,
+    source                 TEXT,
+    last_recipient         TEXT,
+    last_delivery          TEXT,
+    last_offhours_reply_at TEXT,
+    broadcast_opt_out      INTEGER NOT NULL DEFAULT 0,
+    created_at             TEXT NOT NULL,
+    updated_at             TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+    seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+    id           TEXT UNIQUE,
+    user_id      INTEGER NOT NULL,
+    post_id      INTEGER,
+    brand        TEXT,
+    product      TEXT NOT NULL,
+    qty          INTEGER NOT NULL,
+    recipient    TEXT NOT NULL,
+    phone        TEXT NOT NULL,
+    delivery     TEXT NOT NULL,
+    payment      TEXT NOT NULL,
+    comment      TEXT,
+    status       TEXT NOT NULL DEFAULT 'new',
+    ttn          TEXT,
+    card_msg_ids TEXT NOT NULL DEFAULT '{}',
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders (user_id);
+CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status);
+
+CREATE TABLE IF NOT EXISTS order_events (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id TEXT NOT NULL,
+    status   TEXT NOT NULL,
+    admin_id INTEGER,
+    note     TEXT,
+    at       TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_order_events_order_id ON order_events (order_id);
+
+CREATE TABLE IF NOT EXISTS fsm_states (
+    storage_key TEXT PRIMARY KEY,
+    state       TEXT,
+    data        TEXT NOT NULL DEFAULT '{}',
+    updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS prices (
+    brand      TEXT PRIMARY KEY,
+    file_id    TEXT,
+    caption    TEXT,
+    updated_by INTEGER,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS bot_settings (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
 );
 """
 
@@ -629,6 +767,16 @@ class Database:
         ) as cursor:
             admin_rows = await cursor.fetchall()
 
+        async with self.conn.execute(
+            """
+            SELECT
+                COUNT(*) AS orders_total,
+                SUM(CASE WHEN status = 'new' THEN 1 ELSE 0 END) AS orders_new
+            FROM orders
+            """
+        ) as cursor:
+            order_row = await cursor.fetchone()
+
         return TicketStats(
             total=int(row["total"] or 0),
             new=int(row["new_cnt"] or 0),
@@ -637,4 +785,507 @@ class Database:
             closed=int(row["closed_cnt"] or 0),
             banned=int(row["banned_cnt"] or 0),
             by_admin=[(str(r["admin_label"]), int(r["cnt"])) for r in admin_rows],
+            orders_total=int(order_row["orders_total"] or 0),
+            orders_new=int(order_row["orders_new"] or 0),
         )
+
+    # --- Users ---
+
+    @staticmethod
+    def _row_to_user(row: aiosqlite.Row) -> UserProfile:
+        return UserProfile(
+            user_id=row["user_id"],
+            full_name=row["full_name"],
+            username=row["username"],
+            phone=row["phone"],
+            role=row["role"],
+            city=row["city"],
+            verify_status=row["verify_status"],
+            verify_doc_file_id=row["verify_doc_file_id"],
+            verify_card_msg_id=row["verify_card_msg_id"],
+            source=row["source"],
+            last_recipient=row["last_recipient"],
+            last_delivery=row["last_delivery"],
+            last_offhours_reply_at=row["last_offhours_reply_at"],
+            broadcast_opt_out=bool(row["broadcast_opt_out"]),
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+    async def get_user(self, user_id: int) -> UserProfile | None:
+        async with self.conn.execute(
+            "SELECT * FROM users WHERE user_id = ?", (user_id,)
+        ) as cursor:
+            row = await cursor.fetchone()
+        return self._row_to_user(row) if row else None
+
+    async def ensure_user(
+        self,
+        *,
+        user_id: int,
+        full_name: str,
+        username: str | None,
+        source: str | None = None,
+    ) -> UserProfile:
+        now = _utc_now_iso()
+        existing = await self.get_user(user_id)
+        if existing is None:
+            await self.conn.execute(
+                """
+                INSERT INTO users (
+                    user_id, full_name, username, source, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (user_id, full_name, username, source, now, now),
+            )
+        else:
+            new_source = source if source is not None else existing.source
+            await self.conn.execute(
+                """
+                UPDATE users
+                SET full_name = ?, username = ?, source = ?, updated_at = ?
+                WHERE user_id = ?
+                """,
+                (full_name, username, new_source, now, user_id),
+            )
+        await self.conn.commit()
+        user = await self.get_user(user_id)
+        assert user is not None
+        return user
+
+    async def save_user_order_defaults(
+        self,
+        user_id: int,
+        *,
+        phone: str,
+        last_recipient: str,
+        last_delivery: str,
+    ) -> None:
+        now = _utc_now_iso()
+        await self.conn.execute(
+            """
+            INSERT INTO users (user_id, phone, last_recipient, last_delivery, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                phone = excluded.phone,
+                last_recipient = excluded.last_recipient,
+                last_delivery = excluded.last_delivery,
+                updated_at = excluded.updated_at
+            """,
+            (user_id, phone, last_recipient, last_delivery, now, now),
+        )
+        await self.conn.commit()
+
+    async def set_user_verification_submission(
+        self,
+        user_id: int,
+        *,
+        full_name: str,
+        username: str | None,
+        role: str,
+        city: str,
+        doc_file_id: str,
+    ) -> UserProfile:
+        await self.ensure_user(user_id=user_id, full_name=full_name, username=username)
+        now = _utc_now_iso()
+        await self.conn.execute(
+            """
+            UPDATE users
+            SET role = ?,
+                city = ?,
+                verify_doc_file_id = ?,
+                verify_status = 'pending',
+                updated_at = ?
+            WHERE user_id = ?
+            """,
+            (role, city, doc_file_id, now, user_id),
+        )
+        await self.conn.commit()
+        user = await self.get_user(user_id)
+        assert user is not None
+        return user
+
+    async def set_user_verify_status(
+        self,
+        user_id: int,
+        status: VerifyStatus,
+        *,
+        card_msg_id: int | None = None,
+    ) -> UserProfile | None:
+        now = _utc_now_iso()
+        if card_msg_id is not None:
+            await self.conn.execute(
+                """
+                UPDATE users
+                SET verify_status = ?, verify_card_msg_id = ?, updated_at = ?
+                WHERE user_id = ?
+                """,
+                (status, card_msg_id, now, user_id),
+            )
+        else:
+            await self.conn.execute(
+                """
+                UPDATE users
+                SET verify_status = ?, updated_at = ?
+                WHERE user_id = ?
+                """,
+                (status, now, user_id),
+            )
+        await self.conn.commit()
+        return await self.get_user(user_id)
+
+    async def set_user_verify_card_msg_id(self, user_id: int, card_msg_id: int) -> None:
+        now = _utc_now_iso()
+        await self.conn.execute(
+            "UPDATE users SET verify_card_msg_id = ?, updated_at = ? WHERE user_id = ?",
+            (card_msg_id, now, user_id),
+        )
+        await self.conn.commit()
+
+    async def update_last_offhours_reply(self, user_id: int, ts_iso: str | None = None) -> None:
+        now = ts_iso or _utc_now_iso()
+        await self.conn.execute(
+            """
+            INSERT INTO users (user_id, last_offhours_reply_at, created_at, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                last_offhours_reply_at = excluded.last_offhours_reply_at,
+                updated_at = excluded.updated_at
+            """,
+            (user_id, now, now, now),
+        )
+        await self.conn.commit()
+
+    # --- Orders & Order Events ---
+
+    @staticmethod
+    def _row_to_order(row: aiosqlite.Row) -> Order:
+        try:
+            cards = json.loads(row["card_msg_ids"] or "{}")
+            if not isinstance(cards, dict):
+                cards = {}
+        except json.JSONDecodeError:
+            cards = {}
+        return Order(
+            id=row["id"],
+            user_id=row["user_id"],
+            post_id=row["post_id"],
+            brand=row["brand"],
+            product=row["product"],
+            qty=int(row["qty"]),
+            recipient=row["recipient"],
+            phone=row["phone"],
+            delivery=row["delivery"],
+            payment=row["payment"],
+            comment=row["comment"],
+            status=row["status"],
+            ttn=row["ttn"],
+            card_msg_ids={str(k): int(v) for k, v in cards.items()},
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+    async def create_order(
+        self,
+        *,
+        user_id: int,
+        post_id: int | None,
+        brand: str | None,
+        product: str,
+        qty: int,
+        recipient: str,
+        phone: str,
+        delivery: str,
+        payment: str,
+        comment: str | None = None,
+    ) -> Order:
+        now = _utc_now_iso()
+        cursor = await self.conn.execute(
+            """
+            INSERT INTO orders (
+                id, user_id, post_id, brand, product, qty, recipient,
+                phone, delivery, payment, comment, status, ttn, card_msg_ids,
+                created_at, updated_at
+            )
+            VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', NULL, '{}', ?, ?)
+            """,
+            (
+                user_id,
+                post_id,
+                brand,
+                product,
+                qty,
+                recipient,
+                phone,
+                delivery,
+                payment,
+                comment,
+                now,
+                now,
+            ),
+        )
+        seq = cursor.lastrowid
+        assert seq is not None
+        order_id = f"K-{seq:04d}"
+        await self.conn.execute("UPDATE orders SET id = ? WHERE seq = ?", (order_id, seq))
+        await self.conn.execute(
+            """
+            INSERT INTO order_events (order_id, status, admin_id, note, at)
+            VALUES (?, 'new', NULL, NULL, ?)
+            """,
+            (order_id, now),
+        )
+        await self.conn.commit()
+        order = await self.get_order(order_id)
+        assert order is not None
+        return order
+
+    async def get_order(self, order_id: str) -> Order | None:
+        async with self.conn.execute(
+            "SELECT * FROM orders WHERE id = ?", (order_id,)
+        ) as cursor:
+            row = await cursor.fetchone()
+        return self._row_to_order(row) if row else None
+
+    async def list_user_orders(self, user_id: int, *, limit: int = 5) -> list[Order]:
+        async with self.conn.execute(
+            """
+            SELECT * FROM orders
+            WHERE user_id = ?
+            ORDER BY seq DESC
+            LIMIT ?
+            """,
+            (user_id, limit),
+        ) as cursor:
+            rows = await cursor.fetchall()
+        return [self._row_to_order(r) for r in rows]
+
+    async def set_order_card_msg_ids(self, order_id: str, card_msg_ids: dict[str, int]) -> None:
+        now = _utc_now_iso()
+        await self.conn.execute(
+            "UPDATE orders SET card_msg_ids = ?, updated_at = ? WHERE id = ?",
+            (json.dumps(card_msg_ids), now, order_id),
+        )
+        await self.conn.commit()
+
+    async def update_order_status(
+        self,
+        order_id: str,
+        *,
+        status: OrderStatus,
+        admin_id: int | None = None,
+        ttn: str | None = None,
+        note: str | None = None,
+    ) -> Order | None:
+        now = _utc_now_iso()
+        if ttn is not None:
+            await self.conn.execute(
+                "UPDATE orders SET status = ?, ttn = ?, updated_at = ? WHERE id = ?",
+                (status, ttn, now, order_id),
+            )
+        else:
+            await self.conn.execute(
+                "UPDATE orders SET status = ?, updated_at = ? WHERE id = ?",
+                (status, now, order_id),
+            )
+        await self.conn.execute(
+            """
+            INSERT INTO order_events (order_id, status, admin_id, note, at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (order_id, status, admin_id, note or ttn, now),
+        )
+        await self.conn.commit()
+        return await self.get_order(order_id)
+
+    async def get_order_events(self, order_id: str) -> list[OrderEvent]:
+        async with self.conn.execute(
+            "SELECT * FROM order_events WHERE order_id = ? ORDER BY id ASC",
+            (order_id,),
+        ) as cursor:
+            rows = await cursor.fetchall()
+        return [
+            OrderEvent(
+                id=row["id"],
+                order_id=row["order_id"],
+                status=row["status"],
+                admin_id=row["admin_id"],
+                note=row["note"],
+                at=row["at"],
+            )
+            for r in rows
+            for row in [r]
+        ]
+
+    # --- FSM Storage ---
+
+    async def get_fsm_row(self, storage_key: str) -> tuple[str | None, str, str] | None:
+        async with self.conn.execute(
+            "SELECT state, data, updated_at FROM fsm_states WHERE storage_key = ?",
+            (storage_key,),
+        ) as cursor:
+            row = await cursor.fetchone()
+        if not row:
+            return None
+        return row["state"], row["data"], row["updated_at"]
+
+    async def upsert_fsm_row(
+        self,
+        storage_key: str,
+        state: str | None,
+        data_json: str,
+        *,
+        updated_at: str | None = None,
+    ) -> None:
+        ts = updated_at or _utc_now_iso()
+        await self.conn.execute(
+            """
+            INSERT INTO fsm_states (storage_key, state, data, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(storage_key) DO UPDATE SET
+                state = excluded.state,
+                data = excluded.data,
+                updated_at = excluded.updated_at
+            """,
+            (storage_key, state, data_json, ts),
+        )
+        await self.conn.commit()
+
+    async def delete_fsm_row(self, storage_key: str) -> None:
+        await self.conn.execute("DELETE FROM fsm_states WHERE storage_key = ?", (storage_key,))
+        await self.conn.commit()
+
+    # --- Prices ---
+
+    async def set_price(
+        self,
+        *,
+        brand: str,
+        file_id: str | None,
+        caption: str | None,
+        updated_by: int | None,
+    ) -> PriceItem:
+        now = _utc_now_iso()
+        clean_brand = brand.strip()
+        await self.conn.execute(
+            """
+            INSERT INTO prices (brand, file_id, caption, updated_by, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(brand) DO UPDATE SET
+                file_id = excluded.file_id,
+                caption = excluded.caption,
+                updated_by = excluded.updated_by,
+                updated_at = excluded.updated_at
+            """,
+            (clean_brand, file_id, caption, updated_by, now),
+        )
+        await self.conn.commit()
+        return PriceItem(
+            brand=clean_brand,
+            file_id=file_id,
+            caption=caption,
+            updated_by=updated_by,
+            updated_at=now,
+        )
+
+    async def list_prices(self) -> list[PriceItem]:
+        async with self.conn.execute("SELECT * FROM prices ORDER BY brand ASC") as cursor:
+            rows = await cursor.fetchall()
+        return [
+            PriceItem(
+                brand=row["brand"],
+                file_id=row["file_id"],
+                caption=row["caption"],
+                updated_by=row["updated_by"],
+                updated_at=row["updated_at"],
+            )
+            for row in rows
+        ]
+
+    # --- Bot Settings & SLA helpers ---
+
+    async def get_setting(self, key: str) -> str | None:
+        async with self.conn.execute(
+            "SELECT value FROM bot_settings WHERE key = ?", (key,)
+        ) as cursor:
+            row = await cursor.fetchone()
+        return str(row["value"]) if row else None
+
+    async def set_setting(self, key: str, value: str) -> None:
+        now = _utc_now_iso()
+        await self.conn.execute(
+            """
+            INSERT INTO bot_settings (key, value, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET
+                value = excluded.value,
+                updated_at = excluded.updated_at
+            """,
+            (key, value, now),
+        )
+        await self.conn.commit()
+
+    async def mark_ticket_user_message(self, user_id: int, ts_iso: str | None = None) -> None:
+        now = ts_iso or _utc_now_iso()
+        await self.conn.execute(
+            """
+            UPDATE tickets
+            SET last_user_message_at = ?, updated_at = ?
+            WHERE user_id = ?
+            """,
+            (now, now, user_id),
+        )
+        await self.conn.commit()
+
+    async def mark_ticket_reopened_for_sla(self, user_id: int, ts_iso: str | None = None) -> None:
+        now = ts_iso or _utc_now_iso()
+        await self.conn.execute(
+            """
+            UPDATE tickets
+            SET first_admin_reply_at = NULL,
+                sla_notified = 0,
+                last_user_message_at = ?,
+                updated_at = ?
+            WHERE user_id = ?
+            """,
+            (now, now, user_id),
+        )
+        await self.conn.commit()
+
+    async def mark_ticket_admin_replied(self, user_id: int, ts_iso: str | None = None) -> None:
+        now = ts_iso or _utc_now_iso()
+        await self.conn.execute(
+            """
+            UPDATE tickets
+            SET first_admin_reply_at = COALESCE(first_admin_reply_at, ?),
+                sla_notified = 1,
+                updated_at = ?
+            WHERE user_id = ?
+            """,
+            (now, now, user_id),
+        )
+        await self.conn.commit()
+
+    async def get_tickets_pending_sla(self) -> list[Ticket]:
+        async with self.conn.execute(
+            """
+            SELECT * FROM tickets
+            WHERE topic_id IS NOT NULL
+              AND is_banned = 0
+              AND status = 'new'
+              AND first_admin_reply_at IS NULL
+              AND sla_notified = 0
+              AND last_user_message_at IS NOT NULL
+            """
+        ) as cursor:
+            rows = await cursor.fetchall()
+        return [self._row_to_ticket(r) for r in rows]
+
+    async def mark_ticket_sla_notified(self, user_id: int) -> None:
+        now = _utc_now_iso()
+        await self.conn.execute(
+            "UPDATE tickets SET sla_notified = 1, updated_at = ? WHERE user_id = ?",
+            (now, user_id),
+        )
+        await self.conn.commit()

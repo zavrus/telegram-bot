@@ -61,6 +61,40 @@ _INTENT_POST_RE = re.compile(r"^(order|ask|price|contact)_(\d+)$")
 _INTENT_SOURCE_RE = re.compile(r"^(order|ask|price|contact)_([A-Za-z][A-Za-z0-9_-]{1,48})$")
 _SOURCE_ONLY_RE = re.compile(r"^(site_[A-Za-z0-9_-]{1,48})$")
 _HASHTAG_RE = re.compile(r"#([^\s#.,!?;:()\[\]{}\"'«»]+)", re.UNICODE)
+_UA_PHONE_RE = re.compile(r"^\+380\d{9}$")
+_TTN_RE = re.compile(r"^[A-Za-z0-9\-]{8,24}$")
+
+
+def normalize_ua_phone(raw: str | None) -> str | None:
+    """
+    Validate and normalize a Ukrainian mobile/landline phone number to +380XXXXXXXXX.
+    Accepts formats like '+380671234567', '+38 (067) 123-45-67', '380671234567', '0671234567'.
+    Returns None if invalid.
+    """
+    if not raw:
+        return None
+    cleaned = re.sub(r"[\s\-\(\)\.]+", "", raw.strip())
+    if cleaned.startswith("0") and len(cleaned) == 10 and cleaned.isdigit():
+        cleaned = f"+38{cleaned}"
+    elif cleaned.startswith("380") and len(cleaned) == 12 and cleaned.isdigit():
+        cleaned = f"+{cleaned}"
+    if _UA_PHONE_RE.match(cleaned):
+        return cleaned
+    return None
+
+
+def normalize_ttn(raw: str | None) -> str | None:
+    """Validate Nova Poshta TTN string (digits/alphanumeric 8..24 chars)."""
+    if not raw:
+        return None
+    cleaned = re.sub(r"\s+", "", raw.strip())
+    if _TTN_RE.match(cleaned):
+        return cleaned
+    return None
+
+
+def build_novaposhta_tracking_url(ttn: str) -> str:
+    return f"https://tracking.novaposhta.ua/#/uk?id={ttn}"
 
 
 def extract_hashtags(text: str | None) -> set[str]:

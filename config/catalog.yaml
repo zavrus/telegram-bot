@@ -1,0 +1,57 @@
+# Каталог продукції Korus Pro
+# Назви брендів і продуктів не перекладаються.
+# price_uah відображається ЛИШЕ верифікованим фахівцям.
+# cycle_days — рекомендований цикл повторного замовлення в днях (для п. 3.2).
+
+brands:
+  Korus:
+    - code: korus_soft
+      name: "Korus Filler Soft 1 ml"
+      price_uah: 2450
+      cycle_days: 45
+    - code: korus_deep
+      name: "Korus Filler Deep 1 ml"
+      price_uah: 2650
+      cycle_days: 45
+    - code: korus_volume
+      name: "Korus Filler Volume 1 ml"
+      price_uah: 2850
+      cycle_days: 60
+
+  Vector:
+    - code: vector_pn_premium
+      name: "Vector PN Premium"
+      price_uah: 3200
+      cycle_days: 30
+    - code: vector_pn_eye
+      name: "Vector PN Eye"
+      price_uah: 2700
+      cycle_days: 30
+    - code: vector_meso_lift
+      name: "Vector Meso Lift"
+      price_uah: 2500
+      cycle_days: 30
+
+  Pressensa:
+    - code: pressensa_meso_glow
+      name: "Pressensa Meso Glow"
+      price_uah: 2100
+      cycle_days: 30
+    - code: pressensa_eye_contour
+      name: "Pressensa Eye Contour"
+      price_uah: 1950
+      cycle_days: 30
+    - code: pressensa_lipo
+      name: "Pressensa Lipo Complex"
+      price_uah: 2300
+      cycle_days: 45
+
+  TBTC:
+    - code: tbtc_peel_bio
+      name: "TBTC Peel Bio"
+      price_uah: 2900
+      cycle_days: 30
+    - code: tbtc_peel_revital
+      name: "TBTC Peel Revital"
+      price_uah: 3100
+      cycle_days: 30

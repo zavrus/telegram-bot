@@ -6,11 +6,13 @@ from aiogram import Bot, F, Router
 from aiogram.enums import ChatType
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandObject, CommandStart
+from aiogram.fsm.context import FSMContext
 from aiogram.types import ContentType, Message
 
-from bot.catalog import BrandRegistry
+from bot.catalog import BrandRegistry, Catalog
 from bot.config import Settings
 from bot.database import Database
+from bot.handlers.order import start_order_flow
 from bot.i18n import t
 from bot.keyboards import build_main_menu_keyboard
 from bot.services.ticket_service import TicketService
@@ -48,14 +50,17 @@ _USER_RELAYABLE_TYPES = {
 async def cmd_start(
     message: Message,
     command: CommandObject,
+    state: FSMContext,
     bot: Bot,
     settings: Settings,
     db: Database,
     ticket_service: TicketService,
     brand_registry: BrandRegistry,
+    catalog: Catalog,
 ) -> None:
     assert message.from_user is not None
     user = message.from_user
+    await state.clear()
 
     parsed = parse_start_payload(command.args)
     src_post_id = parsed.post_id
@@ -78,6 +83,13 @@ async def cmd_start(
         parsed.source
     )
     src_label = parsed.source or (t("source.channel") if src_post_id is not None else None)
+
+    await db.ensure_user(
+        user_id=user.id,
+        full_name=user.full_name,
+        username=user.username,
+        source=src_label,
+    )
 
     ticket = await db.upsert_user_profile(
         user_id=user.id,
@@ -124,6 +136,21 @@ async def cmd_start(
         orders_enabled=settings.orders_enabled,
         verify_enabled=settings.verify_enabled,
     )
+
+    if parsed.intent == "order":
+        await start_order_flow(
+            message,
+            state,
+            settings,
+            db,
+            catalog,
+            post_id=src_post_id,
+            channel_id=src_channel_id,
+            brand=src_brand,
+            source=src_label,
+            post_excerpt=post.preview_text if post else None,
+        )
+        return
 
     if parsed.intent in ("ask", "contact"):
         await message.answer(t("ask.prompt"), reply_markup=menu_kb)

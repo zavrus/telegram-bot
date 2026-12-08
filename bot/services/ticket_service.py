@@ -91,10 +91,13 @@ class TicketService:
         if ticket.source_channel_id and ticket.source_post_id:
             post = await self.db.get_channel_post(ticket.source_channel_id, ticket.source_post_id)
 
+        user_profile = await self.db.get_user(ticket.user_id)
+        verify_status = user_profile.verify_status if user_profile else "none"
+
         card_msg = await bot.send_message(
             chat_id=self.settings.admin_group_id,
             message_thread_id=topic_id,
-            text=render_ticket_card(ticket, post),
+            text=render_ticket_card(ticket, post, verify_status=verify_status),
             reply_markup=build_ticket_card_keyboard(
                 ticket, direct_enabled=self.settings.direct_enabled
             ),
@@ -128,7 +131,10 @@ class TicketService:
         if ticket.source_channel_id and ticket.source_post_id:
             post = await self.db.get_channel_post(ticket.source_channel_id, ticket.source_post_id)
 
-        card_text = render_ticket_card(ticket, post)
+        user_profile = await self.db.get_user(ticket.user_id)
+        verify_status = user_profile.verify_status if user_profile else "none"
+
+        card_text = render_ticket_card(ticket, post, verify_status=verify_status)
         card_markup = build_ticket_card_keyboard(
             ticket, direct_enabled=self.settings.direct_enabled
         )

@@ -17,8 +17,10 @@ from aiogram.types import (
 from bot.catalog import BrandRegistry, Catalog
 from bot.config import Settings, load_settings
 from bot.database import Database
+from bot.fsm_storage import SQLiteFSMStorage
 from bot.handlers import register_routers
 from bot.i18n import get_locale_store, t
+from bot.services.order_service import OrderService
 from bot.services.ticket_service import TicketService
 
 logger = logging.getLogger(__name__)
@@ -106,9 +108,11 @@ async def run_bot() -> None:
         token=settings.bot_token,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
-    dp = Dispatcher()
+    storage = SQLiteFSMStorage(db=db, ttl_hours=24)
+    dp = Dispatcher(storage=storage)
 
     ticket_service = TicketService(db=db, settings=settings)
+    order_service = OrderService(db=db, settings=settings, ticket_service=ticket_service)
     brand_registry = BrandRegistry(settings.brands_path)
     catalog = Catalog(settings.catalog_path)
 
@@ -122,6 +126,7 @@ async def run_bot() -> None:
         dp["settings"] = settings
         dp["db"] = db
         dp["ticket_service"] = ticket_service
+        dp["order_service"] = order_service
         dp["brand_registry"] = brand_registry
         dp["catalog"] = catalog
         dp["bot_username"] = me.username
