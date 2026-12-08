@@ -22,8 +22,19 @@ from bot.config import Settings
 from bot.database import Database
 from bot.i18n import t
 from bot.keyboards import build_main_menu_keyboard
-from bot.services.order_service import OrderService, format_order_summary
-from bot.utils import escape_html, normalize_ua_phone, truncate_text
+from bot.services.order_service import (
+    OrderService,
+    OrderStatusAction,
+    can_client_cancel,
+    format_order_status,
+    format_order_summary,
+)
+from bot.utils import (
+    build_novaposhta_tracking_url,
+    escape_html,
+    normalize_ua_phone,
+    truncate_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -744,3 +755,88 @@ async def cb_order_confirm(
                     t("order.offer_verify"),
                     reply_markup=verify_offer_kb,
                 )
+
+
+# --- Client /orders command & pre-shipment self-cancel ---
+
+
+async def _render_client_orders(
+    message: Message,
+    db: Database,
+    user_id: int,
+) -> None:
+    orders = await db.list_user_orders(user_id, limit=5)
+    if not orders:
+        await message.answer(t("orders.empty"))
+        return
+
+    lines: list[str] = [t("orders.list_header"), ""]
+    cancel_buttons: list[list[InlineKeyboardButton]] = []
+    for order in orders:
+        lines.append(
+            t(
+                "orders.list_item",
+                id=escape_html(order.id),
+                product=escape_html(order.product),
+                qty=order.qty,
+                status=format_order_status(order.status),
+            )
+        )
+        if order.ttn:
+            lines.append(
+                t(
+                    "orders.list_item_ttn",
+                    ttn=escape_html(order.ttn),
+                    url=build_novaposhta_tracking_url(order.ttn),
+                )
+            )
+        if can_client_cancel(order.status):
+            cancel_buttons.append(
+                [
+                    InlineKeyboardButton(
+                        text=t("order.btn_client_cancel", id=order.id),
+                        callback_data=OrderStatusAction(
+                            action="client_cancel", order_id=order.id
+                        ).pack(),
+                    )
+                ]
+            )
+
+    kb = InlineKeyboardMarkup(inline_keyboard=cancel_buttons) if cancel_buttons else None
+    await message.answer("\n".join(lines), reply_markup=kb, disable_web_page_preview=True)
+
+
+@router.message(Command("orders"))
+async def cmd_orders(message: Message, db: Database) -> None:
+    assert message.from_user is not None
+    await _render_client_orders(message, db, message.from_user.id)
+
+
+@router.message(F.text.func(lambda text: text == t("menu.orders")))
+async def menu_orders(message: Message, db: Database) -> None:
+    assert message.from_user is not None
+    await _render_client_orders(message, db, message.from_user.id)
+
+
+@router.callback_query(OrderStatusAction.filter(F.action == "client_cancel"))
+async def cb_client_cancel_order(
+    callback: CallbackQuery,
+    callback_data: OrderStatusAction,
+    bot: Bot,
+    db: Database,
+    order_service: OrderService,
+) -> None:
+    order = await db.get_order(callback_data.order_id)
+    if order is None or order.user_id != callback.from_user.id:
+        await callback.answer(t("order.not_found"), show_alert=True)
+        return
+
+    ok, feedback, _ = await order_service.transition_order_status(
+        bot,
+        order.id,
+        target_status="cancelled",
+        by_client=True,
+    )
+    await callback.answer(feedback, show_alert=not ok)
+    if ok and callback.message:
+        await callback.message.edit_reply_markup(reply_markup=None)

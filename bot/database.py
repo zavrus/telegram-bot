@@ -1226,6 +1226,10 @@ class Database:
         )
         await self.conn.commit()
 
+    async def delete_setting(self, key: str) -> None:
+        await self.conn.execute("DELETE FROM bot_settings WHERE key = ?", (key,))
+        await self.conn.commit()
+
     async def mark_ticket_user_message(self, user_id: int, ts_iso: str | None = None) -> None:
         now = ts_iso or _utc_now_iso()
         await self.conn.execute(

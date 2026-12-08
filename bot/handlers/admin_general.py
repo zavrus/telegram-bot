@@ -138,6 +138,11 @@ async def cmd_stats(
             closed=stats.closed,
             banned=stats.banned,
         ),
+        t(
+            "admin.stats_orders",
+            orders_total=stats.orders_total,
+            orders_new=stats.orders_new,
+        ),
     ]
     if stats.by_admin:
         lines.append("\n" + t("admin.stats_by_admin"))
