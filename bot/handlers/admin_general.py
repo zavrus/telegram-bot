@@ -10,8 +10,11 @@ from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.filters import Command, CommandObject
 from aiogram.types import (
     BufferedInputFile,
+    CallbackQuery,
     ChatMemberAdministrator,
     ChatMemberOwner,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
     Message,
     MessageOriginChannel,
 )
@@ -19,6 +22,7 @@ from aiogram.types import (
 from bot.config import Settings
 from bot.database import Database
 from bot.i18n import t
+from bot.keyboards import build_channel_pinned_nav_keyboard
 from bot.services.backup_service import BackupService
 from bot.services.export_service import build_orders_csv_bytes
 from bot.services.topics_service import ServiceTopicsManager
@@ -405,6 +409,107 @@ async def cmd_guide(
         await message.reply(t("admin_guide.updated_toast"))
     else:
         await message.reply(t("error.generic"))
+
+
+@router.message(Command("channelpost"))
+async def cmd_channelpost(
+    message: Message,
+    settings: Settings,
+    bot_username: str,
+) -> None:
+    if not _is_authorized_admin_group(message, settings):
+        return
+    if settings.primary_channel_id is None:
+        await message.reply(t("channel_pin.no_channel"))
+        return
+
+    nav_kb = build_channel_pinned_nav_keyboard(
+        bot_username=bot_username,
+        orders_enabled=settings.orders_enabled,
+        verify_enabled=settings.verify_enabled,
+    )
+    await message.answer(
+        t("channel_pin.text"),
+        reply_markup=nav_kb,
+        disable_web_page_preview=True,
+    )
+    confirm_kb = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=t("channel_pin.btn_publish"),
+                    callback_data="chpost:publish",
+                )
+            ],
+            [InlineKeyboardButton(text=t("btn.cancel"), callback_data="chpost:cancel")],
+        ]
+    )
+    await message.reply(t("channel_pin.preview_note"), reply_markup=confirm_kb)
+
+
+@router.callback_query(F.data == "chpost:publish")
+async def cb_channelpost_publish(
+    callback: CallbackQuery,
+    bot: Bot,
+    settings: Settings,
+    bot_username: str,
+) -> None:
+    if callback.message is None or callback.message.chat.id != settings.admin_group_id:
+        await callback.answer(t("admin.wrong_chat"), show_alert=True)
+        return
+    if not settings.is_admin_allowed(callback.from_user.id):
+        await callback.answer(t("admin.no_permission"), show_alert=True)
+        return
+    if settings.primary_channel_id is None:
+        await callback.answer(t("channel_pin.no_channel"), show_alert=True)
+        return
+
+    await callback.answer()
+    nav_kb = build_channel_pinned_nav_keyboard(
+        bot_username=bot_username,
+        orders_enabled=settings.orders_enabled,
+        verify_enabled=settings.verify_enabled,
+    )
+    try:
+        sent = await bot.send_message(
+            chat_id=settings.primary_channel_id,
+            text=t("channel_pin.text"),
+            reply_markup=nav_kb,
+            disable_web_page_preview=True,
+        )
+    except (TelegramBadRequest, TelegramForbiddenError) as exc:
+        logger.warning("Could not publish navigation post to channel: %s", exc)
+        await callback.message.edit_text(
+            t("channel_pin.publish_failed", error=escape_html(str(exc)))
+        )
+        return
+
+    pinned = False
+    try:
+        await bot.pin_chat_message(
+            chat_id=settings.primary_channel_id,
+            message_id=sent.message_id,
+            disable_notification=True,
+        )
+        pinned = True
+    except (TelegramBadRequest, TelegramForbiddenError) as exc:
+        logger.info("Published channel post %s but could not auto-pin: %s", sent.message_id, exc)
+
+    await callback.message.edit_text(
+        t("channel_pin.published_pinned") if pinned else t("channel_pin.published_no_pin")
+    )
+
+
+@router.callback_query(F.data == "chpost:cancel")
+async def cb_channelpost_cancel(callback: CallbackQuery, settings: Settings) -> None:
+    if callback.message is None or callback.message.chat.id != settings.admin_group_id:
+        await callback.answer(t("admin.wrong_chat"), show_alert=True)
+        return
+    if not settings.is_admin_allowed(callback.from_user.id):
+        await callback.answer(t("admin.no_permission"), show_alert=True)
+        return
+    await callback.answer()
+    await callback.message.edit_text(t("channel_pin.cancelled"))
 
 
 @router.message(Command("adminhelp"))

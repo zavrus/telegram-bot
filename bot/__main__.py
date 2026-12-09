@@ -46,6 +46,7 @@ async def _configure_bot_commands(bot: Bot, settings: Settings) -> None:
         BotCommand(command="catalog", description=t("commands.private.catalog")),
         BotCommand(command="protocols", description=t("commands.private.protocols")),
         BotCommand(command="price", description=t("commands.private.price")),
+        BotCommand(command="work", description=t("commands.private.work")),
         BotCommand(command="help", description=t("commands.private.help")),
     ]
     if settings.direct_enabled:
@@ -73,6 +74,7 @@ async def _configure_bot_commands(bot: Bot, settings: Settings) -> None:
         BotCommand(command="stats", description=t("commands.admin.stats")),
         BotCommand(command="status", description=t("commands.admin.status")),
         BotCommand(command="guide", description=t("commands.admin.guide")),
+        BotCommand(command="channelpost", description=t("commands.admin.channelpost")),
         BotCommand(command="chatid", description=t("commands.admin.chatid")),
         BotCommand(command="adminhelp", description=t("commands.admin.adminhelp")),
     ]

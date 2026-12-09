@@ -9,6 +9,7 @@ start:
     • Looking for product catalogs — tap <b>«📚 Catalogs»</b>
     • Need treatment protocols — tap <b>«📄 Protocols»</b>
     • Want wholesale specialist pricing — tap <b>«📋 Specialist Prices»</b>
+    • Share your works on our brands for a bonus/discount — tap <b>«🎁 Share Work for Bonus»</b>
     • Have a question — tap <b>«💬 Consultation»</b> or just type your message here 👇
   welcome_from_post: "Welcome to <b>Korus Pro Europe</b> 👋 You came from a post in our channel. Choose an action below or send us your question:"
   direct_hint: "If you prefer a direct 1-on-1 chat with a manager, send /direct."
@@ -20,6 +21,7 @@ menu:
   protocols: "📄 Protocols"
   price: "📋 Specialist Prices"
   orders: "📦 My Orders"
+  work: "🎁 Share Work for Bonus"
   contact: "💬 Contact Us"
 
 commands:
@@ -30,6 +32,7 @@ commands:
     catalog: "Product catalogs"
     protocols: "Treatment protocols"
     price: "Specialist price lists"
+    work: "Share work for bonus"
     help: "Help"
     direct: "Request direct 1-on-1 contact"
   admin:
@@ -46,6 +49,7 @@ commands:
     catalogs: "List uploaded catalogs & protocols"
     delcatalog: "Delete catalog (/delcatalog <slug>)"
     guide: "Refresh & pin admin cheat-sheet"
+    channelpost: "Publish navigation post to main channel"
     t: "Send quick reply template (/t <code>)"
     templates: "List quick reply templates"
     broadcast: "Segmented broadcast"
@@ -67,6 +71,7 @@ help:
     • 📚 <b>Catalogs</b> (/catalog) — product catalogs & sheets for Vector, TBTC, Pressensa, Korus.
     • 📄 <b>Protocols</b> (/protocols) — treatment protocols by brand.
     • 📋 <b>Specialist Prices</b> (/price) — Korus & Pressensa wholesale prices after quick verification.
+    • 🎁 <b>Share Work for Bonus</b> (/work) — send before/after results on our brands to earn a personal bonus or discount.
     • 📦 <b>My Orders</b> (/orders) — track your recent orders and shipment status.
 
 ask:
@@ -90,6 +95,7 @@ intent:
   catalog: "Catalog"
   protocol: "Protocol"
   price: "Price list"
+  work: "Work for bonus"
   contact: "Contact"
   unknown: "Not specified"
 
@@ -98,6 +104,7 @@ brand:
 
 source:
   channel: "Channel"
+  channel_pin: "Pinned channel post"
   direct_bot: "Direct"
   site_prefix: "Website"
   instagram: "Instagram"
@@ -406,6 +413,7 @@ admin:
     • /backup — send compressed DB backup to ⚙️ System
     • /status — check permissions, reserve channel & service topics
     • /guide — refresh & pin admin cheat-sheet
+    • /channelpost — preview & publish navigation post with all buttons to main channel
     • /chatid — discover group or forwarded channel ID
 
 topics:
@@ -433,8 +441,17 @@ cases:
   followup_prompt: "Hello! It has been {days} days since you received <b>{product}</b> (order {order_id}). We'd love to see your before/after result photo — your experience matters to us 📸"
   btn_send_case: "📸 Send result photo"
   btn_decline: "Not now"
-  ask_photo: "Please send a before/after result photo (you may add a short caption):"
-  photo_invalid: "Please send a photo or image file (or tap «❌ Cancel»)."
+  ask_photo: "Please send a before/after photo or video (feel free to note the product & area in the caption):"
+  photo_invalid: "Please send a photo, video, or image file (or tap «❌ Cancel»)."
+  work_intro: "<b>🎁 Share Your Work — Earn a Bonus or Discount!</b>\n\nFor great before/after results using our exclusive brands (<b>Vector, TBTC, Pressensa, Korus</b>), our manager grants a personal bonus or discount on your next order.\n\nSelect the brand used:"
+  work_brand_other: "Other / multiple brands"
+  work_saved_public: "Thank you for sharing your work! 🎁 Your case was sent to our team with publication consent — our manager will review it and let you know your personal bonus or discount."
+  work_saved_internal: "Thank you for sharing your work! 🎁 Your case was saved (internal review only) — our manager will review it and let you know your bonus or discount."
+  btn_assign_bonus: "🎁 Assign Bonus / Discount"
+  ask_bonus_reply: "🎁 <b>Bonus for {name}'s work</b>\nReply to this message with the bonus or discount (e.g., <i>10% off next Vector order</i> or <i>€30 credit</i>):"
+  bonus_user_notice: "🎉 <b>Thank you for your great work!</b>\n\nOur team reviewed your before/after result and granted you a personal bonus:\n👉 <b>{bonus}</b>\n\nSimply mention it when placing your next order!"
+  bonus_sent_admin: "✅ Bonus <b>{bonus}</b> sent to client ({admin})."
+  bonus_send_failed: "⚠️ Could not deliver the bonus notification to the client."
   ask_consent: "Do you consent to publishing this case on Korus Pro channels and social media?\n<i>Selection is required.</i>"
   btn_consent_yes: "✅ Yes, OK to publish"
   btn_consent_no: "🔒 Internal use only"
@@ -587,5 +604,27 @@ admin_guide:
     • <code>/claim</code> · <code>/close</code> · <code>/reopen</code> · <code>/ban</code> · <code>/info</code>
     • <code>/stats</code> &amp; <code>/stats posts</code> — inquiry &amp; post conversion stats
     • <code>/broadcast</code> — segmented broadcast · <code>/export</code> — CSV export
-    • <code>/backup</code> — manual DB backup · <code>/status</code> — diagnostics · <code>/guide</code> — refresh this pin
+    • <code>/backup</code> — manual DB backup · <code>/status</code> — diagnostics · <code>/guide</code> — refresh this pin · <code>/channelpost</code> — channel nav post
   updated_toast: "✅ Admin guide updated and pinned."
+
+channel_pin:
+  text: |-
+    <b>✨ Korus Pro Europe — Channel Navigation</b>
+
+    Everything for your practice in one tap:
+    • 🛒 <b>Order</b> — quick B2B ordering for Vector, TBTC, Pressensa, Korus
+    • 📚 <b>Catalogs</b> &amp; 📄 <b>Protocols</b> — product sheets and treatment protocols
+    • 📋 <b>Specialist Prices</b> — wholesale price lists after quick verification
+    • 💬 <b>Consultation</b> — direct answers from our specialists
+
+    <b>🎁 Share Your Results — Earn Bonuses!</b>
+    Working with our exclusive brands (<b>Vector, TBTC, Pressensa, Korus</b>)? Send us your before/after photos or videos — great works earn a personal bonus or discount on your next order!
+
+    Choose an action below 👇
+  preview_note: "⬆️ <b>Preview of the navigation post for the main channel.</b>\nTap below to publish it to the channel (you can pin it there):"
+  btn_publish: "📢 Publish to Main Channel"
+  no_channel: "⚠️ Main channel is not configured (CHANNEL_IDS is empty)."
+  published_pinned: "✅ Navigation post published to the channel and pinned!"
+  published_no_pin: "✅ Navigation post published to the channel! Pin it manually in the channel (bot lacks pin permission)."
+  publish_failed: "⚠️ Could not publish to channel ({error}). Make sure the bot has permission to post in the channel, or copy the text above."
+  cancelled: "Channel post publication cancelled."

@@ -12,6 +12,7 @@ from aiogram.types import CallbackQuery, ContentType, Message
 from bot.catalog import BrandRegistry, Catalog
 from bot.config import Settings
 from bot.database import Database
+from bot.handlers.cases import start_work_submission
 from bot.handlers.catalog_docs import show_catalogs_menu, show_protocols_menu
 from bot.handlers.order import start_order_flow
 from bot.handlers.verify import handle_price_or_verify_entry
@@ -248,6 +249,17 @@ async def cmd_start(
         )
         return
 
+    if parsed.intent == "work":
+        await start_work_submission(
+            message,
+            state,
+            bot,
+            db,
+            ticket_service,
+            brand=src_brand,
+        )
+        return
+
     if parsed.intent in ("ask", "contact"):
         await message.answer(t("ask.prompt"), reply_markup=menu_kb)
         return
@@ -297,6 +309,8 @@ async def cb_welcome_quick_action(
         await handle_price_or_verify_entry(
             msg, state, bot, settings, db, verify_service, ticket_service
         )
+    elif action == "work":
+        await start_work_submission(msg, state, bot, db, ticket_service)
     elif action == "ask":
         await state.clear()
         existing = await db.get_ticket_by_user(callback.from_user.id)

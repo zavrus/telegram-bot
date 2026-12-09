@@ -69,6 +69,41 @@ def build_welcome_inline_keyboard(
         bottom.append(InlineKeyboardButton(text=t("menu.price"), callback_data="quick:price"))
     bottom.append(InlineKeyboardButton(text=t("menu.ask"), callback_data="quick:ask"))
     rows.append(bottom)
+    rows.append([InlineKeyboardButton(text=t("menu.work"), callback_data="quick:work")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def build_channel_pinned_nav_keyboard(
+    *,
+    bot_username: str,
+    orders_enabled: bool = True,
+    verify_enabled: bool = True,
+) -> InlineKeyboardMarkup:
+    """All-in-one navigation keyboard for the pinned welcome post in the main channel."""
+    base = f"https://t.me/{bot_username}?start="
+    rows: list[list[InlineKeyboardButton]] = []
+
+    top: list[InlineKeyboardButton] = []
+    if orders_enabled:
+        top.append(InlineKeyboardButton(text=t("menu.order"), url=f"{base}order_channel_pin"))
+    top.append(InlineKeyboardButton(text=t("menu.ask"), url=f"{base}ask_channel_pin"))
+    rows.append(top)
+
+    rows.append(
+        [
+            InlineKeyboardButton(text=t("menu.catalogs"), url=f"{base}catalog_channel_pin"),
+            InlineKeyboardButton(text=t("menu.protocols"), url=f"{base}protocol_channel_pin"),
+        ]
+    )
+
+    if verify_enabled:
+        rows.append(
+            [InlineKeyboardButton(text=t("menu.price"), url=f"{base}price_channel_pin")]
+        )
+
+    rows.append(
+        [InlineKeyboardButton(text=t("menu.work"), url=f"{base}work_channel_pin")]
+    )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

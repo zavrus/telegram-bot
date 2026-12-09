@@ -47,6 +47,7 @@ _INTENT_LOCALE_KEYS: dict[str, str] = {
     "catalog": "intent.catalog",
     "protocol": "intent.protocol",
     "price": "intent.price",
+    "work": "intent.work",
     "contact": "intent.contact",
 }
 
@@ -59,8 +60,10 @@ _VERIFY_LOCALE_KEYS: dict[str, str] = {
 
 _USERNAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{3,31}$")
 _START_PAYLOAD_RE = re.compile(r"^p_(\d+)_(\d+)$")
-_INTENT_POST_RE = re.compile(r"^(order|ask|catalog|protocol|price|contact)_(\d+)$")
-_INTENT_SOURCE_RE = re.compile(r"^(order|ask|catalog|protocol|price|contact)_([A-Za-z][A-Za-z0-9_-]{1,48})$")
+_INTENT_POST_RE = re.compile(r"^(order|ask|catalog|protocol|price|work|contact)_(\d+)$")
+_INTENT_SOURCE_RE = re.compile(
+    r"^(order|ask|catalog|protocol|price|work|contact)_([A-Za-z][A-Za-z0-9_-]{1,48})$"
+)
 _SOURCE_ONLY_RE = re.compile(r"^((?:site|ig|fb|utm|qr|src)_[A-Za-z0-9_-]{1,48})$", re.IGNORECASE)
 _HASHTAG_RE = re.compile(r"#([^\s#.,!?;:()\[\]{}\"'«»]+)", re.UNICODE)
 _UA_PHONE_RE = re.compile(r"^\+380\d{9}$")
@@ -302,6 +305,8 @@ def format_source_label(source: str | None, *, has_post: bool = False) -> str:
 
     raw = source.strip()
     lowered = raw.lower()
+    if lowered == "channel_pin":
+        return t("source.channel_pin")
     for prefix, locale_key in (
         ("site_", "source.site_prefix"),
         ("ig_", "source.instagram"),

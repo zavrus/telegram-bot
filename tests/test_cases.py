@@ -7,13 +7,20 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.types import User
 
 from bot.config import Settings
 from bot.database import Database
-from bot.handlers.cases import publish_case_submission
+from bot.handlers.cases import (
+    cb_admin_ask_bonus,
+    handle_bonus_reply,
+    publish_case_submission,
+)
+from bot.keyboards import build_channel_pinned_nav_keyboard
 from bot.services.schedule_service import ScheduleService
 from bot.services.topics_service import ServiceTopicsManager
+from bot.utils import format_source_label, parse_start_payload
 
 
 def _make_settings(db_path: Path, *, days: int = 21) -> Settings:
@@ -143,6 +150,95 @@ class CaseCollectionTests(unittest.IsolatedAsyncioTestCase):
 
         saved = await self.db.list_cases()
         self.assertEqual(len(saved), 2)
+
+    async def test_channel_pinned_nav_post_and_admin_bonus_reward_flow(self) -> None:
+        # 1. Pinned channel post keyboard has all 6 deep links including work_channel_pin
+        nav_kb = build_channel_pinned_nav_keyboard(
+            bot_username="korus_bot",
+            orders_enabled=True,
+            verify_enabled=True,
+        )
+        urls = [btn.url for row in nav_kb.inline_keyboard for btn in row]
+        self.assertEqual(
+            urls,
+            [
+                "https://t.me/korus_bot?start=order_channel_pin",
+                "https://t.me/korus_bot?start=ask_channel_pin",
+                "https://t.me/korus_bot?start=catalog_channel_pin",
+                "https://t.me/korus_bot?start=protocol_channel_pin",
+                "https://t.me/korus_bot?start=price_channel_pin",
+                "https://t.me/korus_bot?start=work_channel_pin",
+            ],
+        )
+
+        parsed = parse_start_payload("work_channel_pin")
+        self.assertEqual(parsed.intent, "work")
+        self.assertEqual(parsed.source, "channel_pin")
+        self.assertIn("Закріплений", format_source_label("channel_pin"))
+
+        # 2. Published work includes "Assign Bonus / Discount" button and sends bonus to user
+        bot = AsyncMock()
+        bot.send_video.return_value = SimpleNamespace(message_id=888)
+        user = User(id=6202, is_bot=False, first_name="Марина", last_name="Савчук", username="marina")
+        await self.db.ensure_user(user_id=6202, full_name="Марина Савчук", username="marina")
+
+        await publish_case_submission(
+            bot=bot,
+            db=self.db,
+            settings=self.settings,
+            topics_service=self.topics,
+            user=user,
+            order_id=None,
+            brand="TBTC",
+            product="TBTC",
+            photo_file_id="video_file_1",
+            is_photo=False,
+            media_type="video",
+            caption="Результат після курсу TBTC",
+            publish_consent=True,
+        )
+        kb = bot.send_video.await_args.kwargs["reply_markup"]
+        self.assertEqual(kb.inline_keyboard[0][0].callback_data, "caseb:ask:6202")
+
+        # Admin clicks Assign Bonus -> bot prompts for reply
+        prompt_msg = SimpleNamespace(message_id=9001)
+        cb_msg = SimpleNamespace(
+            chat=SimpleNamespace(id=self.settings.admin_group_id),
+            reply=AsyncMock(return_value=prompt_msg),
+        )
+        cb = SimpleNamespace(
+            data="caseb:ask:6202",
+            from_user=SimpleNamespace(id=1, is_bot=False, full_name="Адмін", username="admin"),
+            message=cb_msg,
+            answer=AsyncMock(),
+        )
+        await cb_admin_ask_bonus(cb, self.settings, self.db)  # type: ignore[arg-type]
+        cb_msg.reply.assert_awaited_once()
+
+        # Unrelated admin reply must raise SkipHandler so it never swallows normal replies
+        unrelated = SimpleNamespace(
+            chat=SimpleNamespace(id=self.settings.admin_group_id),
+            reply_to_message=SimpleNamespace(message_id=12345),
+            from_user=SimpleNamespace(id=1, is_bot=False, full_name="Адмін", username="admin"),
+            text="звичайна відповідь",
+            reply=AsyncMock(),
+        )
+        with self.assertRaises(SkipHandler):
+            await handle_bonus_reply(unrelated, bot, self.settings)  # type: ignore[arg-type]
+
+        # Admin replies to the bonus prompt -> user receives bonus notification
+        bonus_reply = SimpleNamespace(
+            chat=SimpleNamespace(id=self.settings.admin_group_id),
+            reply_to_message=SimpleNamespace(message_id=9001),
+            from_user=SimpleNamespace(id=1, is_bot=False, full_name="Адмін", username="admin"),
+            text="-15% на наступне замовлення TBTC",
+            reply=AsyncMock(),
+        )
+        await handle_bonus_reply(bonus_reply, bot, self.settings)  # type: ignore[arg-type]
+        bot.send_message.assert_awaited_once()
+        self.assertEqual(bot.send_message.await_args.kwargs["chat_id"], 6202)
+        self.assertIn("-15% на наступне замовлення TBTC", bot.send_message.await_args.kwargs["text"])
+        bonus_reply.reply.assert_awaited_once()
 
 
 if __name__ == "__main__":

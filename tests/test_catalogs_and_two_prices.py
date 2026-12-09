@@ -274,12 +274,12 @@ class CatalogDocsAndTwoPricesTests(unittest.IsolatedAsyncioTestCase):
         cbs_full = [b.callback_data for row in kb_full.inline_keyboard for b in row]
         self.assertEqual(
             cbs_full,
-            ["quick:order", "quick:catalogs", "quick:protocols", "quick:price", "quick:ask"],
+            ["quick:order", "quick:catalogs", "quick:protocols", "quick:price", "quick:ask", "quick:work"],
         )
 
         kb_min = build_welcome_inline_keyboard(orders_enabled=False, verify_enabled=False)
         cbs_min = [b.callback_data for row in kb_min.inline_keyboard for b in row]
-        self.assertEqual(cbs_min, ["quick:catalogs", "quick:protocols", "quick:ask"])
+        self.assertEqual(cbs_min, ["quick:catalogs", "quick:protocols", "quick:ask", "quick:work"])
 
     async def test_ensure_pinned_admin_guide_creates_then_edits_in_place(self) -> None:
         topics = ServiceTopicsManager(self.db, self.settings)
