@@ -23,7 +23,7 @@ def build_main_menu_keyboard(
     orders_enabled: bool = True,
     verify_enabled: bool = True,
 ) -> ReplyKeyboardMarkup:
-    """Build Ukrainian main menu ReplyKeyboard for private user chats."""
+    """Build Ukrainian main menu ReplyKeyboard for private user chats (clean 2-column grid)."""
     rows: list[list[KeyboardButton]] = []
     first_row: list[KeyboardButton] = []
     if orders_enabled:
@@ -31,15 +31,45 @@ def build_main_menu_keyboard(
     first_row.append(KeyboardButton(text=t("menu.ask")))
     rows.append(first_row)
 
-    second_row: list[KeyboardButton] = [KeyboardButton(text=t("menu.catalogs"))]
-    if verify_enabled:
-        second_row.append(KeyboardButton(text=t("menu.price")))
-    rows.append(second_row)
+    rows.append(
+        [
+            KeyboardButton(text=t("menu.catalogs")),
+            KeyboardButton(text=t("menu.protocols")),
+        ]
+    )
 
+    third_row: list[KeyboardButton] = []
+    if verify_enabled:
+        third_row.append(KeyboardButton(text=t("menu.price")))
     if orders_enabled:
-        rows.append([KeyboardButton(text=t("menu.orders"))])
+        third_row.append(KeyboardButton(text=t("menu.orders")))
+    if third_row:
+        rows.append(third_row)
 
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
+
+
+def build_welcome_inline_keyboard(
+    *,
+    orders_enabled: bool = True,
+    verify_enabled: bool = True,
+) -> InlineKeyboardMarkup:
+    """Quick-action inline buttons right below the /start welcome message."""
+    rows: list[list[InlineKeyboardButton]] = []
+    if orders_enabled:
+        rows.append([InlineKeyboardButton(text=t("menu.order"), callback_data="quick:order")])
+    rows.append(
+        [
+            InlineKeyboardButton(text=t("menu.catalogs"), callback_data="quick:catalogs"),
+            InlineKeyboardButton(text=t("menu.protocols"), callback_data="quick:protocols"),
+        ]
+    )
+    bottom: list[InlineKeyboardButton] = []
+    if verify_enabled:
+        bottom.append(InlineKeyboardButton(text=t("menu.price"), callback_data="quick:price"))
+    bottom.append(InlineKeyboardButton(text=t("menu.ask"), callback_data="quick:ask"))
+    rows.append(bottom)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def build_channel_contact_keyboard(
@@ -107,6 +137,23 @@ def build_channel_intent_keyboard(
                 )
             ]
         )
+        return InlineKeyboardMarkup(inline_keyboard=rows)
+
+    if mode == "protocol":
+        proto_row = [
+            InlineKeyboardButton(
+                text=t("post.btn_protocol"),
+                url=build_intent_deep_link(bot_username, "protocol", post_id),
+            )
+        ]
+        if include_ask:
+            proto_row.append(
+                InlineKeyboardButton(
+                    text=t("post.btn_ask"),
+                    url=build_intent_deep_link(bot_username, "ask", post_id),
+                )
+            )
+        rows.append(proto_row)
         return InlineKeyboardMarkup(inline_keyboard=rows)
 
     top_row: list[InlineKeyboardButton] = []

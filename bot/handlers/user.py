@@ -7,16 +7,16 @@ from aiogram.enums import ChatType
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
-from aiogram.types import ContentType, Message
+from aiogram.types import CallbackQuery, ContentType, Message
 
 from bot.catalog import BrandRegistry, Catalog
 from bot.config import Settings
 from bot.database import Database
-from bot.handlers.catalog_docs import show_catalogs_menu
+from bot.handlers.catalog_docs import show_catalogs_menu, show_protocols_menu
 from bot.handlers.order import start_order_flow
 from bot.handlers.verify import handle_price_or_verify_entry
 from bot.i18n import t
-from bot.keyboards import build_main_menu_keyboard
+from bot.keyboards import build_main_menu_keyboard, build_welcome_inline_keyboard
 from bot.services.schedule_service import ScheduleService
 from bot.services.ticket_service import TicketService
 from bot.services.verify_service import VerifyService
@@ -34,6 +34,7 @@ logger = logging.getLogger(__name__)
 # High-priority router for /start and /help so they always work even mid-FSM dialog
 entry_router = Router(name="user_entry")
 entry_router.message.filter(F.chat.type == ChatType.PRIVATE)
+entry_router.callback_query.filter(F.message.chat.type == ChatType.PRIVATE)
 
 # Catch-all private message relay router (registered AFTER FSM routers)
 router = Router(name="user")
@@ -223,6 +224,17 @@ async def cmd_start(
         )
         return
 
+    if parsed.intent == "protocol":
+        await show_protocols_menu(
+            message,
+            state,
+            bot,
+            db,
+            ticket_service,
+            brand=src_brand,
+        )
+        return
+
     if parsed.intent == "price":
         await handle_price_or_verify_entry(
             message,
@@ -244,7 +256,60 @@ async def cmd_start(
     if settings.direct_enabled:
         greeting = f"{greeting}\n\n<i>{t('start.direct_hint')}</i>"
 
-    await message.answer(greeting, reply_markup=menu_kb)
+    await message.answer(
+        greeting,
+        reply_markup=build_welcome_inline_keyboard(
+            orders_enabled=settings.orders_enabled,
+            verify_enabled=settings.verify_enabled,
+        ),
+    )
+
+
+@entry_router.callback_query(
+    F.message.chat.type == ChatType.PRIVATE,
+    F.data.startswith("quick:"),
+)
+async def cb_welcome_quick_action(
+    callback: CallbackQuery,
+    state: FSMContext,
+    bot: Bot,
+    settings: Settings,
+    db: Database,
+    catalog: Catalog,
+    ticket_service: TicketService,
+    verify_service: VerifyService,
+) -> None:
+    await callback.answer()
+    if callback.message is None:
+        return
+    assert callback.data is not None
+    action = callback.data.split("quick:", 1)[1]
+    # Build lightweight proxy with callback.from_user for entry helper functions
+    msg = callback.message.model_copy(update={"from_user": callback.from_user})
+
+    if action == "order":
+        await start_order_flow(msg, state, bot, settings, db, catalog, ticket_service)
+    elif action == "catalogs":
+        await show_catalogs_menu(msg, state, bot, db, ticket_service)
+    elif action == "protocols":
+        await show_protocols_menu(msg, state, bot, db, ticket_service)
+    elif action == "price":
+        await handle_price_or_verify_entry(
+            msg, state, bot, settings, db, verify_service, ticket_service
+        )
+    elif action == "ask":
+        await state.clear()
+        existing = await db.get_ticket_by_user(callback.from_user.id)
+        if existing and existing.is_banned:
+            return
+        await ticket_service.ensure_topic(bot, callback.from_user, intent="ask")
+        await callback.message.answer(
+            t("ask.prompt"),
+            reply_markup=build_main_menu_keyboard(
+                orders_enabled=settings.orders_enabled,
+                verify_enabled=settings.verify_enabled,
+            ),
+        )
 
 
 @entry_router.message(Command("direct"))

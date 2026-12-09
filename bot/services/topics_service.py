@@ -299,3 +299,64 @@ class ServiceTopicsManager:
         except Exception as exc:  # noqa: BLE001
             logger.debug("Could not deliver error alert to ⚙️ Система: %s", exc)
             return False
+
+    async def ensure_pinned_admin_guide(
+        self,
+        bot: Bot,
+        bot_username: str,
+        *,
+        force_resend: bool = False,
+    ) -> int | None:
+        """
+        Send (or update in place) and pin the admin cheat-sheet message in the General topic
+        of the admin supergroup. Saved message_id is persisted in bot_settings so restarts
+        update the existing pinned message instead of spamming duplicates.
+        """
+        if self.settings.admin_group_id == 0:
+            return None
+
+        text = t("admin_guide.text", bot_username=escape_html(bot_username))
+        saved = await self.db.get_setting("admin_guide_msg_id")
+
+        if saved and saved.isdigit() and not force_resend:
+            msg_id = int(saved)
+            try:
+                await bot.edit_message_text(
+                    chat_id=self.settings.admin_group_id,
+                    message_id=msg_id,
+                    text=text,
+                    disable_web_page_preview=True,
+                )
+                return msg_id
+            except TelegramBadRequest as exc:
+                if "message is not modified" in str(exc).lower():
+                    return msg_id
+                logger.info(
+                    "Could not edit existing admin guide message %s (%s); sending a new one.",
+                    msg_id,
+                    exc,
+                )
+            except TelegramForbiddenError as exc:
+                logger.warning("Cannot edit admin guide in group: %s", exc)
+                return None
+
+        try:
+            sent = await bot.send_message(
+                chat_id=self.settings.admin_group_id,
+                text=text,
+                disable_web_page_preview=True,
+            )
+        except (TelegramBadRequest, TelegramForbiddenError) as exc:
+            logger.warning("Could not send admin guide message: %s", exc)
+            return None
+
+        await self.db.set_setting("admin_guide_msg_id", str(sent.message_id))
+        try:
+            await bot.pin_chat_message(
+                chat_id=self.settings.admin_group_id,
+                message_id=sent.message_id,
+                disable_notification=True,
+            )
+        except (TelegramBadRequest, TelegramForbiddenError) as exc:
+            logger.warning("Could not pin admin guide message %s: %s", sent.message_id, exc)
+        return sent.message_id

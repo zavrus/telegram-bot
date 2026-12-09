@@ -24,16 +24,23 @@ menu_router.message.filter(F.chat.type == ChatType.PRIVATE)
 # Callbacks & admin upload commands
 router = Router(name="catalog_docs")
 
-# Standard preset catalog slots: slug -> (brand, default_title)
+# Standard preset catalog & protocol slots: slug -> (brand, default_title)
 CATALOG_PRESETS: dict[str, tuple[str, str]] = {
     "vector_threads": ("Vector", "Vector — Нитки"),
     "vector_pn": ("Vector", "Vector — PN"),
+    "vector_protocol": ("Vector", "Vector — Протокол"),
     "tbtc_layout": ("TBTC", "TBTC — Розкладка"),
     "tbtc_protocol": ("TBTC", "TBTC — Протокол"),
     "pressensa": ("Pressensa", "Pressensa — Каталог"),
+    "pressensa_protocol": ("Pressensa", "Pressensa — Протокол"),
     "korus": ("Korus", "Korus — Каталог"),
+    "korus_protocol": ("Korus", "Korus — Протокол"),
     "all": ("Загальний", "Загальний каталог Korus Pro"),
 }
+
+
+def is_protocol_item(item: CatalogFile) -> bool:
+    return "protocol" in item.slug.lower() or "протокол" in item.title.lower()
 
 _BRAND_BUTTON_KEYS: list[tuple[str, str]] = [
     ("Vector", "catalog_docs.btn_vector"),
@@ -167,6 +174,86 @@ async def menu_user_catalog(
     ticket_service: TicketService,
 ) -> None:
     await show_catalogs_menu(message, state, bot, db, ticket_service)
+
+
+async def show_protocols_menu(
+    message: Message,
+    state: FSMContext,
+    bot: Bot,
+    db: Database,
+    ticket_service: TicketService,
+    *,
+    brand: str | None = None,
+) -> None:
+    """Send or list procedure protocols (available to all users without verification)."""
+    assert message.from_user is not None
+    await state.clear()
+    existing = await db.get_ticket_by_user(message.from_user.id)
+    if existing and existing.is_banned:
+        return
+
+    await ticket_service.ensure_topic(bot, message.from_user, intent="protocol", brand=brand)
+
+    all_files = await db.list_catalog_files(brand=brand) if brand else await db.list_catalog_files()
+    protocols = [f for f in all_files if is_protocol_item(f)]
+
+    if brand:
+        if len(protocols) == 1:
+            await _send_catalog_item(bot, message.chat.id, protocols[0])
+            return
+        if len(protocols) > 1:
+            rows = [
+                [InlineKeyboardButton(text=f"📄 {p.title}", callback_data=f"cat:file:{p.slug}")]
+                for p in protocols
+            ]
+            await message.answer(
+                t("catalog_docs.protocols_choose"),
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+            )
+            return
+        await message.answer(
+            t("catalog_docs.protocol_brand_not_ready", brand=escape_html(brand))
+        )
+        return
+
+    if not protocols:
+        await message.answer(t("catalog_docs.protocols_empty"))
+        return
+
+    if len(protocols) == 1:
+        await _send_catalog_item(bot, message.chat.id, protocols[0])
+        return
+
+    rows = [
+        [InlineKeyboardButton(text=f"📄 {p.title}", callback_data=f"cat:file:{p.slug}")]
+        for p in protocols
+    ]
+    await message.answer(
+        t("catalog_docs.protocols_choose"),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+    )
+
+
+@menu_router.message(Command("protocols", "protocol"))
+async def cmd_user_protocols(
+    message: Message,
+    state: FSMContext,
+    bot: Bot,
+    db: Database,
+    ticket_service: TicketService,
+) -> None:
+    await show_protocols_menu(message, state, bot, db, ticket_service)
+
+
+@menu_router.message(F.text.func(lambda text: text == t("menu.protocols")))
+async def menu_user_protocols(
+    message: Message,
+    state: FSMContext,
+    bot: Bot,
+    db: Database,
+    ticket_service: TicketService,
+) -> None:
+    await show_protocols_menu(message, state, bot, db, ticket_service)
 
 
 @router.callback_query(F.message.chat.type == ChatType.PRIVATE, F.data == "cat:back")

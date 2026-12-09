@@ -44,6 +44,7 @@ async def _configure_bot_commands(bot: Bot, settings: Settings) -> None:
         BotCommand(command="order", description=t("commands.private.order")),
         BotCommand(command="orders", description=t("commands.private.orders")),
         BotCommand(command="catalog", description=t("commands.private.catalog")),
+        BotCommand(command="protocols", description=t("commands.private.protocols")),
         BotCommand(command="price", description=t("commands.private.price")),
         BotCommand(command="help", description=t("commands.private.help")),
     ]
@@ -71,6 +72,7 @@ async def _configure_bot_commands(bot: Bot, settings: Settings) -> None:
         BotCommand(command="backup", description=t("commands.admin.backup")),
         BotCommand(command="stats", description=t("commands.admin.stats")),
         BotCommand(command="status", description=t("commands.admin.status")),
+        BotCommand(command="guide", description=t("commands.admin.guide")),
         BotCommand(command="chatid", description=t("commands.admin.chatid")),
         BotCommand(command="adminhelp", description=t("commands.admin.adminhelp")),
     ]
@@ -211,6 +213,7 @@ async def run_bot() -> None:
         register_routers(dp)
         await _configure_bot_commands(bot, settings)
         await topics_service.ensure_all_topics(bot, include_cases=True)
+        await topics_service.ensure_pinned_admin_guide(bot, me.username)
         await instagram_service.start_server(bot)
         schedule_service.start(bot)
 

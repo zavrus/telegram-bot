@@ -2,14 +2,22 @@
 # Ключі фіксовані, тексти можна вільно редагувати без змін у коді.
 
 start:
-  welcome: "Вітаємо в Korus Pro 👋 Тут можна оформити замовлення, отримати консультацію або прайс для фахівців. Оберіть, що вас цікавить:"
-  welcome_from_post: "Вітаємо в Korus Pro 👋 Ви перейшли з поста в нашому каналі. Напишіть ваше запитання або оберіть потрібну дію:"
+  welcome: |-
+    Вітаємо в <b>Korus Pro</b> 👋
+
+    • Хочете оформити замовлення — натисніть <b>«🛒 Замовити»</b>
+    • Потрібні каталоги продукції — натисніть <b>«📚 Каталоги»</b>
+    • Шукаєте протоколи процедур — натисніть <b>«📄 Протоколи»</b>
+    • Потрібні ціни для фахівців — натисніть <b>«📋 Ціни для фахівців»</b>
+    • Є запитання — натисніть <b>«💬 Консультація»</b> або просто напишіть сюди 👇
+  welcome_from_post: "Вітаємо в <b>Korus Pro</b> 👋 Ви перейшли з поста в нашому каналі. Оберіть потрібну дію нижче або напишіть ваше запитання:"
   direct_hint: "Якщо бажаєте перейти в особистий чат 1-на-1 з адміністратором, надішліть /direct."
 
 menu:
   order: "🛒 Замовити"
   ask: "💬 Консультація"
   catalogs: "📚 Каталоги"
+  protocols: "📄 Протоколи"
   price: "📋 Ціни для фахівців"
   orders: "📦 Мої замовлення"
   contact: "💬 Зв'язатися"
@@ -19,7 +27,8 @@ commands:
     start: "Головне меню"
     order: "Оформити замовлення"
     orders: "Мої замовлення"
-    catalog: "Каталоги та протоколи"
+    catalog: "Каталоги продукції"
+    protocols: "Протоколи процедур"
     price: "Ціни для фахівців"
     help: "Допомога"
     direct: "Запросити особистий контакт 1-на-1"
@@ -33,9 +42,10 @@ commands:
     ban: "Заблокувати користувача"
     unban: "Розблокувати користувача"
     setprice: "Оновити прайс (korus або pressensa)"
-    setcatalog: "Завантажити каталог (/setcatalog <код>)"
-    catalogs: "Список завантажених каталогів"
+    setcatalog: "Завантажити каталог/протокол (/setcatalog <код>)"
+    catalogs: "Список завантажених каталогів і протоколів"
     delcatalog: "Видалити каталог (/delcatalog <код>)"
+    guide: "Оновити та закріпити інструкцію для адмінів"
     t: "Надіслати швидкий шаблон (/t <код>)"
     templates: "Список шаблонів швидких відповідей"
     broadcast: "Розсилка за сегментами"
@@ -66,15 +76,18 @@ post:
   btn_order: "🛒 Замовити"
   btn_ask: "💬 Консультація"
   btn_price: "📋 Ціни для фахівців"
+  btn_protocol: "📄 Отримати протокол"
   btn_contact: "💬 Зв'язатися"
   album_order: "Замовити"
   album_ask: "Консультація"
   album_price: "Ціни"
+  album_protocol: "Протокол"
 
 intent:
   order: "Замовлення"
   ask: "Консультація"
   catalog: "Каталог"
+  protocol: "Протокол"
   price: "Прайс"
   contact: "Зв'язок"
   unknown: "Не вказано"
@@ -386,6 +399,7 @@ admin:
     • /export — вивантажити замовлення у CSV
     • /backup — зробити стиснений бекап БД у тему ⚙️ Система
     • /status — перевірка прав бота, резервного каналу та службових тем
+    • /guide — оновити та закріпити інструкцію-шпаргалку в адмін-групі
     • /chatid — дізнатися ID групи або пересланого каналу
 
 topics:
@@ -492,16 +506,69 @@ catalog_docs:
     <b>Стандартні коди:</b>
     • <code>vector_threads</code> — Vector (Нитки)
     • <code>vector_pn</code> — Vector (PN)
+    • <code>vector_protocol</code> — Vector (Протокол)
     • <code>tbtc_layout</code> — TBTC (Розкладка)
     • <code>tbtc_protocol</code> — TBTC (Протокол)
     • <code>pressensa</code> — Pressensa (Каталог)
+    • <code>pressensa_protocol</code> — Pressensa (Протокол)
     • <code>korus</code> — Korus (Каталог)
+    • <code>korus_protocol</code> — Korus (Протокол)
     • <code>all</code> — Загальний каталог Korus Pro
   set_ok: "✅ Каталог <b>{title}</b> (<code>{slug}</code>) збережено."
   del_usage: "Використання: <code>/delcatalog &lt;код&gt;</code> (список кодів: /catalogs)"
   del_ok: "🗑 Каталог <code>{slug}</code> видалено."
   del_not_found: "⚠️ Каталог <code>{slug}</code> не знайдено."
-  list_title: "<b>📚 Завантажені каталоги:</b>"
+  list_title: "<b>📚 Завантажені каталоги та протоколи:</b>"
   list_hint: "<i>Щоб завантажити або оновити файл, надішліть PDF із підписом</i> <code>/setcatalog &lt;код&gt;</code>."
   status_loaded: "✅ завантажено"
   status_missing: "⏳ ще не завантажено"
+  protocols_choose: "<b>📄 Протоколи процедур Korus Pro</b>\n\nОберіть потрібний протокол:"
+  protocols_empty: "Протоколи зараз оновлюються. Напишіть нам — менеджер надішле потрібний протокол особисто."
+  protocol_brand_not_ready: "Протокол для <b>{brand}</b> зараз готується. Напишіть нам у чат — менеджер надішле його особисто."
+  protocol_sent_toast: "Протокол надіслано!"
+
+admin_guide:
+  text: |-
+    <b>📌 Інструкція-шпаргалка для адміністраторів Korus Pro</b>
+
+    <b>1️⃣ Хештеги для постів у каналі</b>
+    • <code>#korus</code>, <code>#vector</code>, <code>#pressensa</code>, <code>#tbtc</code> — визначають бренд і додають 3 кнопки: <i>Замовити · Консультація · Ціни</i>
+    • <code>#протокол</code> або <code>#protocol</code> (разом із брендом, напр. <code>#tbtc #протокол</code>) — додає кнопку <i>«📄 Отримати протокол»</i> + <i>«💬 Консультація»</i>
+    • <code>#info</code> або <code>#навчання</code> — додає 1 кнопку <i>«💬 Зв'язатися»</i> (для новин/анонсів)
+    • <code>#nobuttons</code> — бот не додає жодних кнопок
+    <i>💡 Якщо згадати в тексті точну назву товару з каталогу (напр. Vector PN Premium), бот сам підставить її в замовлення.</i>
+
+    <b>2️⃣ Як завантажувати каталоги й протоколи (доступні всім)</b>
+    Надішліть PDF-файл у цю групу з підписом (або відповідайте на файл):
+    • <code>/setcatalog vector_threads</code> — Vector (Нитки)
+    • <code>/setcatalog vector_pn</code> — Vector (PN)
+    • <code>/setcatalog vector_protocol</code> — Vector (Протокол)
+    • <code>/setcatalog tbtc_layout</code> — TBTC (Розкладка)
+    • <code>/setcatalog tbtc_protocol</code> — TBTC (Протокол)
+    • <code>/setcatalog pressensa</code> — Pressensa (Каталог)
+    • <code>/setcatalog pressensa_protocol</code> — Pressensa (Протокол)
+    • <code>/setcatalog korus</code> — Korus (Каталог) · <code>/setcatalog all</code> — Загальний
+    Перевірити список: <code>/catalogs</code> · Видалити: <code>/delcatalog &lt;код&gt;</code>
+
+    <b>3️⃣ Як оновлювати прайси (віддаються ЛИШЕ верифікованим!)</b>
+    Надішліть PDF із підписом або відповідайте на файл:
+    • <code>/setprice korus</code> — Прайс Korus (усі бренди, крім Pressensa: Korus, Vector, TBTC)
+    • <code>/setprice pressensa</code> — Прайс Pressensa
+    Перевірити стан прайсів: <code>/setprice</code>
+
+    <b>4️⃣ Посилання з сайту / соцмереж для відстеження</b>
+    <code>https://t.me/{bot_username}?start=site_korus</code> (загальний вхід)
+    <code>https://t.me/{bot_username}?start=order_site_korus</code> (одразу замовлення)
+    <code>https://t.me/{bot_username}?start=catalog_site_tbtc</code> (каталог)
+    <code>https://t.me/{bot_username}?start=protocol_site_tbtc</code> (протокол)
+    <code>https://t.me/{bot_username}?start=price_site_pressensa</code> (прайс)
+
+    <b>5️⃣ Робота в темах і корисні команди</b>
+    • Звичайне повідомлення в темі клієнта → іде клієнту
+    • Повідомлення з <code>#</code> або <code>!</code> → внутрішня нотатка (клієнт не бачить)
+    • <code>/t &lt;код&gt;</code> — швидкий шаблон відповіді (список: <code>/templates</code>)
+    • <code>/claim</code> · <code>/close</code> · <code>/reopen</code> · <code>/ban</code> · <code>/info</code>
+    • <code>/stats</code> та <code>/stats posts</code> — статистика й конверсія постів
+    • <code>/broadcast</code> — сегментована розсилка · <code>/export</code> — CSV замовлень
+    • <code>/backup</code> — ручний бекап БД · <code>/status</code> — перевірка прав · <code>/guide</code> — оновити цю інструкцію
+  updated_toast: "✅ Інструкцію оновлено та закріплено."

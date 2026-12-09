@@ -10,7 +10,7 @@ from bot.i18n import t
 if TYPE_CHECKING:
     from bot.database import ChannelPost, Ticket, TicketStatus
 
-PostButtonMode = Literal["none", "contact", "intent"]
+PostButtonMode = Literal["none", "contact", "protocol", "intent"]
 
 
 @dataclass
@@ -45,6 +45,7 @@ _INTENT_LOCALE_KEYS: dict[str, str] = {
     "order": "intent.order",
     "ask": "intent.ask",
     "catalog": "intent.catalog",
+    "protocol": "intent.protocol",
     "price": "intent.price",
     "contact": "intent.contact",
 }
@@ -58,8 +59,8 @@ _VERIFY_LOCALE_KEYS: dict[str, str] = {
 
 _USERNAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{3,31}$")
 _START_PAYLOAD_RE = re.compile(r"^p_(\d+)_(\d+)$")
-_INTENT_POST_RE = re.compile(r"^(order|ask|catalog|price|contact)_(\d+)$")
-_INTENT_SOURCE_RE = re.compile(r"^(order|ask|catalog|price|contact)_([A-Za-z][A-Za-z0-9_-]{1,48})$")
+_INTENT_POST_RE = re.compile(r"^(order|ask|catalog|protocol|price|contact)_(\d+)$")
+_INTENT_SOURCE_RE = re.compile(r"^(order|ask|catalog|protocol|price|contact)_([A-Za-z][A-Za-z0-9_-]{1,48})$")
 _SOURCE_ONLY_RE = re.compile(r"^((?:site|ig|fb|utm|qr|src)_[A-Za-z0-9_-]{1,48})$", re.IGNORECASE)
 _HASHTAG_RE = re.compile(r"#([^\s#.,!?;:()\[\]{}\"'«»]+)", re.UNICODE)
 _UA_PHONE_RE = re.compile(r"^\+380\d{9}$")
@@ -109,12 +110,15 @@ def detect_post_button_mode(text: str | None) -> PostButtonMode:
     """
     Determine which buttons should be attached to a channel post based on hashtags:
     - #nobuttons -> 'none' (do not edit post)
+    - #протокол or #protocol -> 'protocol' ('📄 Отримати протокол' + '💬 Консультація')
     - #info or #навчання -> 'contact' (single button '💬 Зв'язатися')
     - otherwise -> 'intent' (3 intent buttons: Замовити / Консультація / Ціни)
     """
     tags = extract_hashtags(text)
     if "#nobuttons" in tags:
         return "none"
+    if "#протокол" in tags or "#protocol" in tags:
+        return "protocol"
     if "#info" in tags or "#навчання" in tags:
         return "contact"
     return "intent"
@@ -205,6 +209,19 @@ def build_album_footer_html(
         label = t("post.btn_contact")
         url = build_intent_deep_link(bot_username, "contact", post_id)
         return f'<a href="{url}">{escape_html(label)}</a>', len(label)
+
+    if mode == "protocol":
+        proto_lbl = t("post.album_protocol")
+        proto_url = build_intent_deep_link(bot_username, "protocol", post_id)
+        parts_html = [f'<a href="{proto_url}">{escape_html(proto_lbl)}</a>']
+        parts_plain = [proto_lbl]
+        if include_ask:
+            ask_lbl = t("post.album_ask")
+            ask_url = build_intent_deep_link(bot_username, "ask", post_id)
+            parts_html.append(f'<a href="{ask_url}">{escape_html(ask_lbl)}</a>')
+            parts_plain.append(ask_lbl)
+        sep = " · "
+        return sep.join(parts_html), len(sep.join(parts_plain))
 
     parts_html: list[str] = []
     parts_plain: list[str] = []

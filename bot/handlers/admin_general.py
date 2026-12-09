@@ -388,6 +388,25 @@ async def cmd_backup(
         await message.reply(t("system.backup_failed"))
 
 
+@router.message(Command("guide"))
+async def cmd_guide(
+    message: Message,
+    bot: Bot,
+    settings: Settings,
+    topics_service: ServiceTopicsManager,
+    bot_username: str,
+) -> None:
+    if not _is_authorized_admin_group(message, settings):
+        return
+    msg_id = await topics_service.ensure_pinned_admin_guide(
+        bot, bot_username, force_resend=True
+    )
+    if msg_id is not None:
+        await message.reply(t("admin_guide.updated_toast"))
+    else:
+        await message.reply(t("error.generic"))
+
+
 @router.message(Command("adminhelp"))
 async def cmd_admin_help(message: Message, settings: Settings) -> None:
     if not _is_authorized_admin_group(message, settings):
