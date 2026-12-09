@@ -300,14 +300,15 @@ async def cmd_status(
     for kind, label_key in (
         ("new", "topics.new"),
         ("orders", "topics.orders"),
-        ("verify", "topics.verify"),
-        ("cases", "topics.cases"),
         ("system", "topics.system"),
     ):
         tid = topic_map.get(kind)  # type: ignore[arg-type]
         icon = "✅" if tid is not None else "❌"
         tid_str = f"<code>{tid}</code>" if tid is not None else "—"
         lines.append(f"  {icon} {t(label_key)}: {tid_str}")
+    for opt_kind, label_key in (("verify", "topics.verify"), ("cases", "topics.cases")):
+        if opt_kind in topic_map:
+            lines.append(f"  ✅ {t(label_key)}: <code>{topic_map[opt_kind]}</code>")
 
     lines.extend(
         [

@@ -43,6 +43,7 @@ async def _configure_bot_commands(bot: Bot, settings: Settings) -> None:
         BotCommand(command="start", description=t("commands.private.start")),
         BotCommand(command="order", description=t("commands.private.order")),
         BotCommand(command="orders", description=t("commands.private.orders")),
+        BotCommand(command="catalog", description=t("commands.private.catalog")),
         BotCommand(command="price", description=t("commands.private.price")),
         BotCommand(command="help", description=t("commands.private.help")),
     ]
@@ -60,6 +61,9 @@ async def _configure_bot_commands(bot: Bot, settings: Settings) -> None:
         BotCommand(command="ban", description=t("commands.admin.ban")),
         BotCommand(command="unban", description=t("commands.admin.unban")),
         BotCommand(command="setprice", description=t("commands.admin.setprice")),
+        BotCommand(command="setcatalog", description=t("commands.admin.setcatalog")),
+        BotCommand(command="catalogs", description=t("commands.admin.catalogs")),
+        BotCommand(command="delcatalog", description=t("commands.admin.delcatalog")),
         BotCommand(command="t", description=t("commands.admin.t")),
         BotCommand(command="templates", description=t("commands.admin.templates")),
         BotCommand(command="broadcast", description=t("commands.admin.broadcast")),

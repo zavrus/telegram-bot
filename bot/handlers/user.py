@@ -12,6 +12,7 @@ from aiogram.types import ContentType, Message
 from bot.catalog import BrandRegistry, Catalog
 from bot.config import Settings
 from bot.database import Database
+from bot.handlers.catalog_docs import show_catalogs_menu
 from bot.handlers.order import start_order_flow
 from bot.handlers.verify import handle_price_or_verify_entry
 from bot.i18n import t
@@ -208,6 +209,17 @@ async def cmd_start(
             brand=src_brand,
             source=src_label,
             post_excerpt=post.preview_text if post else None,
+        )
+        return
+
+    if parsed.intent == "catalog":
+        await show_catalogs_menu(
+            message,
+            state,
+            bot,
+            db,
+            ticket_service,
+            brand=src_brand,
         )
         return
 

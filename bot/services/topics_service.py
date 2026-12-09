@@ -85,6 +85,14 @@ class ServiceTopicsManager:
             self._cache[kind] = configured
             return configured
 
+        # Consolidate into 3 default service topics:
+        # - verify -> 🔔 Нові (unless TOPIC_VERIFY_ID is explicitly set in .env)
+        # - cases  -> ⚙️ Система (unless TOPIC_CASES_ID is explicitly set in .env)
+        if kind == "verify":
+            return await self.get_topic_id(bot, "new", create_if_missing=create_if_missing)
+        if kind == "cases":
+            return await self.get_topic_id(bot, "system", create_if_missing=create_if_missing)
+
         if kind in self._cache:
             return self._cache[kind]
 
@@ -116,8 +124,11 @@ class ServiceTopicsManager:
     async def ensure_all_topics(
         self, bot: Bot, *, include_cases: bool = False
     ) -> dict[ServiceTopicKind, int | None]:
-        kinds: list[ServiceTopicKind] = ["new", "orders", "verify", "system"]
-        if include_cases and self.settings.cases_enabled:
+        """Ensure the 3 default service topics (🔔 Нові, 🛒 Замовлення, ⚙️ Система) exist."""
+        kinds: list[ServiceTopicKind] = ["new", "orders", "system"]
+        if self.settings.topic_verify_id is not None:
+            kinds.append("verify")
+        if include_cases and self.settings.topic_cases_id is not None:
             kinds.append("cases")
         result: dict[ServiceTopicKind, int | None] = {}
         for kind in kinds:
@@ -127,7 +138,7 @@ class ServiceTopicsManager:
     async def inspect_topics(self) -> dict[ServiceTopicKind, int | None]:
         """Return currently known topic IDs without creating missing ones."""
         result: dict[ServiceTopicKind, int | None] = {}
-        for kind in ("new", "orders", "verify", "cases", "system"):
+        for kind in ("new", "orders", "system"):
             k: ServiceTopicKind = kind  # type: ignore[assignment]
             configured = self._configured_id(k)
             if configured is not None:
@@ -137,6 +148,10 @@ class ServiceTopicsManager:
             else:
                 saved = await self.db.get_setting(self._db_key(k))
                 result[k] = int(saved) if saved and saved.isdigit() else None
+        if self.settings.topic_verify_id is not None:
+            result["verify"] = self.settings.topic_verify_id
+        if self.settings.topic_cases_id is not None:
+            result["cases"] = self.settings.topic_cases_id
         return result
 
     def _open_topic_keyboard(self, client_topic_id: int) -> InlineKeyboardMarkup:

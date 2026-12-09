@@ -7,6 +7,7 @@ from bot.handlers import (
     admin_topic,
     broadcast,
     cases,
+    catalog_docs,
     channel,
     order,
     order_admin,
@@ -22,7 +23,9 @@ def register_routers(dp: Dispatcher) -> None:
     dp.include_router(admin_general.router)
     dp.include_router(order_admin.router)
     dp.include_router(user.entry_router)
+    dp.include_router(catalog_docs.menu_router)
     dp.include_router(order.menu_router)
+    dp.include_router(catalog_docs.router)
     dp.include_router(verify.router)
     dp.include_router(admin_topic.router)
     dp.include_router(cases.router)

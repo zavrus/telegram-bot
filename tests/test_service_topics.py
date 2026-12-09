@@ -63,20 +63,23 @@ class ServiceTopicsTests(unittest.IsolatedAsyncioTestCase):
         mgr = ServiceTopicsManager(self.db, settings)
 
         bot = AsyncMock()
-        counter = iter([202, 303, 404])
+        counter = iter([202, 404])
         bot.create_forum_topic.side_effect = lambda **kw: SimpleNamespace(
             message_thread_id=next(counter)
         )
 
         topics = await mgr.ensure_all_topics(bot)
-        self.assertEqual(topics, {"new": 101, "orders": 202, "verify": 303, "system": 404})
-        self.assertEqual(bot.create_forum_topic.await_count, 3)
+        self.assertEqual(topics, {"new": 101, "orders": 202, "system": 404})
+        self.assertEqual(bot.create_forum_topic.await_count, 2)
+        # verify routes to 🔔 Нові (101) and cases routes to ⚙️ Система (404) by default
+        self.assertEqual(await mgr.get_topic_id(bot, "verify"), 101)
+        self.assertEqual(await mgr.get_topic_id(bot, "cases"), 404)
 
         # Simulate restart -> reads cached IDs from SQLite without creating duplicates
         mgr2 = ServiceTopicsManager(self.db, settings)
         bot.create_forum_topic.reset_mock()
         topics2 = await mgr2.ensure_all_topics(bot)
-        self.assertEqual(topics2, {"new": 101, "orders": 202, "verify": 303, "system": 404})
+        self.assertEqual(topics2, {"new": 101, "orders": 202, "system": 404})
         bot.create_forum_topic.assert_not_awaited()
 
     async def test_notifications_include_working_topic_link(self) -> None:

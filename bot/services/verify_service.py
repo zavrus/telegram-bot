@@ -80,6 +80,44 @@ def build_verify_admin_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+def build_price_chooser_keyboard() -> InlineKeyboardMarkup:
+    """Two-price selector shown strictly to verified specialists."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=t("verify.price_btn_korus"),
+                    callback_data="price:get:korus",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=t("verify.price_btn_pressensa"),
+                    callback_data="price:get:pressensa",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=t("verify.price_btn_both"),
+                    callback_data="price:get:both",
+                )
+            ],
+        ]
+    )
+
+
+def map_brand_to_price_group(brand: str | None) -> str | None:
+    """Map any brand name to one of the two price lists: 'pressensa' or 'korus'."""
+    if not brand:
+        return None
+    low = brand.strip().lower()
+    if low == "pressensa":
+        return "pressensa"
+    if low in {"korus", "vector", "tbtc"}:
+        return "korus"
+    return None
+
+
 class VerifyService:
     """Manages B2B specialist verification and price list delivery."""
 
@@ -175,12 +213,14 @@ class VerifyService:
             profile.verify_card_msg_id = sent_msg.message_id
 
         if self.topics_service is not None and ticket.topic_id is not None:
-            await self.topics_service.notify_new_verification(
-                bot,
-                profile=profile,
-                role_label=format_role_label(role),
-                client_topic_id=ticket.topic_id,
-            )
+            new_topic_id = await self.topics_service.get_topic_id(bot, "new")
+            if new_topic_id is not None and new_topic_id != target_thread_id:
+                await self.topics_service.notify_new_verification(
+                    bot,
+                    profile=profile,
+                    role_label=format_role_label(role),
+                    client_topic_id=ticket.topic_id,
+                )
 
         return profile
 
@@ -195,6 +235,11 @@ class VerifyService:
 
         try:
             await bot.send_message(chat_id=user_id, text=t("verify.approved"))
+            await bot.send_message(
+                chat_id=user_id,
+                text=t("verify.price_choose"),
+                reply_markup=build_price_chooser_keyboard(),
+            )
             await self.send_price_list(bot, user_id, brand=ticket.brand if ticket else None)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Could not send approval/prices to user %s: %s", user_id, exc)
@@ -223,8 +268,24 @@ class VerifyService:
             text=t("verify.need_more", note=escape_html(note)),
         )
 
-    def render_catalog_prices_text(self, brand: str | None = None) -> str | None:
-        brands_to_show = [brand] if (brand and self.catalog.list_products(brand)) else self.catalog.list_brands()
+    def render_catalog_prices_text(
+        self,
+        brand: str | None = None,
+        *,
+        group: str | None = None,
+    ) -> str | None:
+        all_brands = self.catalog.list_brands()
+        effective_group = group or map_brand_to_price_group(brand)
+
+        if effective_group == "pressensa":
+            brands_to_show = [b for b in all_brands if b.lower() == "pressensa"]
+        elif effective_group == "korus":
+            brands_to_show = [b for b in all_brands if b.lower() != "pressensa"]
+        elif brand and self.catalog.list_products(brand):
+            brands_to_show = [brand]
+        else:
+            brands_to_show = all_brands
+
         lines: list[str] = [t("verify.price_header")]
         has_any = False
         for b in brands_to_show:
@@ -244,28 +305,48 @@ class VerifyService:
         user_id: int,
         *,
         brand: str | None = None,
+        group: str | None = None,
     ) -> bool:
         """
         Deliver price files and/or catalog prices ONLY to verified specialists.
+        Supports two canonical price groups:
+          - 'korus' (Korus, Vector, TBTC — everything except Pressensa)
+          - 'pressensa' (Pressensa only)
+          - 'both' / None (all uploaded price lists)
         Returns True if prices were sent, False if user is not verified.
         """
         if not await self.is_verified(user_id):
             return False
 
+        effective_group = (
+            group.strip().lower()
+            if group and group.strip().lower() in {"korus", "pressensa", "both"}
+            else map_brand_to_price_group(brand)
+        )
+
         uploaded = await self.db.list_prices()
         sent_any = False
 
         if uploaded:
-            selected = uploaded
-            if brand:
-                matching = [
-                    p for p in uploaded if p.brand.lower() in {brand.lower(), "all"}
-                ]
-                if matching:
-                    selected = matching
+            if effective_group == "pressensa":
+                selected = [p for p in uploaded if p.brand.lower() == "pressensa"]
+            elif effective_group == "korus":
+                selected = [p for p in uploaded if p.brand.lower() != "pressensa"]
+            else:
+                selected = uploaded
 
             for item in selected:
-                caption = item.caption or f"📋 Прайс {item.brand}"
+                low_b = item.brand.lower()
+                default_cap = (
+                    t("verify.price_label_pressensa")
+                    if low_b == "pressensa"
+                    else (
+                        t("verify.price_label_korus")
+                        if low_b == "korus"
+                        else f"📋 Прайс {item.brand}"
+                    )
+                )
+                caption = item.caption or default_cap
                 try:
                     if item.file_id:
                         await bot.send_document(
@@ -280,7 +361,10 @@ class VerifyService:
                 except TelegramBadRequest as exc:
                     logger.warning("Failed to send price document for %s: %s", item.brand, exc)
 
-        catalog_text = self.render_catalog_prices_text(brand=brand)
+        catalog_text = self.render_catalog_prices_text(
+            brand=brand,
+            group=None if effective_group == "both" else effective_group,
+        )
         if catalog_text:
             await bot.send_message(chat_id=user_id, text=catalog_text)
             sent_any = True

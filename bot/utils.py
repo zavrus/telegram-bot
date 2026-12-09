@@ -44,6 +44,7 @@ _STATUS_LOCALE_KEYS: dict[str, str] = {
 _INTENT_LOCALE_KEYS: dict[str, str] = {
     "order": "intent.order",
     "ask": "intent.ask",
+    "catalog": "intent.catalog",
     "price": "intent.price",
     "contact": "intent.contact",
 }
@@ -57,8 +58,8 @@ _VERIFY_LOCALE_KEYS: dict[str, str] = {
 
 _USERNAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{3,31}$")
 _START_PAYLOAD_RE = re.compile(r"^p_(\d+)_(\d+)$")
-_INTENT_POST_RE = re.compile(r"^(order|ask|price|contact)_(\d+)$")
-_INTENT_SOURCE_RE = re.compile(r"^(order|ask|price|contact)_([A-Za-z][A-Za-z0-9_-]{1,48})$")
+_INTENT_POST_RE = re.compile(r"^(order|ask|catalog|price|contact)_(\d+)$")
+_INTENT_SOURCE_RE = re.compile(r"^(order|ask|catalog|price|contact)_([A-Za-z][A-Za-z0-9_-]{1,48})$")
 _SOURCE_ONLY_RE = re.compile(r"^((?:site|ig|fb|utm|qr|src)_[A-Za-z0-9_-]{1,48})$", re.IGNORECASE)
 _HASHTAG_RE = re.compile(r"#([^\s#.,!?;:()\[\]{}\"'«»]+)", re.UNICODE)
 _UA_PHONE_RE = re.compile(r"^\+380\d{9}$")

@@ -180,6 +180,18 @@ class ExternalIdentity:
     created_at: str
 
 
+@dataclass
+class CatalogFile:
+    slug: str
+    brand: str
+    title: str
+    file_id: str
+    file_type: str
+    caption: str | None
+    updated_by: int | None
+    updated_at: str
+
+
 SCHEMA_SQL = """
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -370,6 +382,19 @@ CREATE TABLE IF NOT EXISTS external_identities (
 
 CREATE INDEX IF NOT EXISTS idx_external_identities_synth
     ON external_identities (synthetic_user_id);
+
+CREATE TABLE IF NOT EXISTS catalog_files (
+    slug       TEXT PRIMARY KEY,
+    brand      TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    file_id    TEXT NOT NULL,
+    file_type  TEXT NOT NULL DEFAULT 'document',
+    caption    TEXT,
+    updated_by INTEGER,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_catalog_files_brand ON catalog_files (brand);
 """
 
 
@@ -1764,6 +1789,91 @@ class Database:
             username=row["username"],
             created_at=row["created_at"],
         )
+
+    # --- Catalog files (PDF / brochures / protocols) ---
+
+    @staticmethod
+    def _row_to_catalog_file(row: aiosqlite.Row) -> CatalogFile:
+        return CatalogFile(
+            slug=row["slug"],
+            brand=row["brand"],
+            title=row["title"],
+            file_id=row["file_id"],
+            file_type=row["file_type"],
+            caption=row["caption"],
+            updated_by=int(row["updated_by"]) if row["updated_by"] is not None else None,
+            updated_at=row["updated_at"],
+        )
+
+    async def set_catalog_file(
+        self,
+        *,
+        slug: str,
+        brand: str,
+        title: str,
+        file_id: str,
+        file_type: str = "document",
+        caption: str | None = None,
+        updated_by: int | None = None,
+    ) -> CatalogFile:
+        now = _utc_now_iso()
+        clean_slug = slug.strip().lower()
+        await self.conn.execute(
+            """
+            INSERT INTO catalog_files (
+                slug, brand, title, file_id, file_type, caption, updated_by, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(slug) DO UPDATE SET
+                brand = excluded.brand,
+                title = excluded.title,
+                file_id = excluded.file_id,
+                file_type = excluded.file_type,
+                caption = excluded.caption,
+                updated_by = excluded.updated_by,
+                updated_at = excluded.updated_at
+            """,
+            (clean_slug, brand.strip(), title.strip(), file_id, file_type, caption, updated_by, now),
+        )
+        await self.conn.commit()
+        return CatalogFile(
+            slug=clean_slug,
+            brand=brand.strip(),
+            title=title.strip(),
+            file_id=file_id,
+            file_type=file_type,
+            caption=caption,
+            updated_by=updated_by,
+            updated_at=now,
+        )
+
+    async def get_catalog_file(self, slug: str) -> CatalogFile | None:
+        async with self.conn.execute(
+            "SELECT * FROM catalog_files WHERE slug = ?", (slug.strip().lower(),)
+        ) as cursor:
+            row = await cursor.fetchone()
+        return self._row_to_catalog_file(row) if row else None
+
+    async def list_catalog_files(self, brand: str | None = None) -> list[CatalogFile]:
+        if brand:
+            async with self.conn.execute(
+                "SELECT * FROM catalog_files WHERE LOWER(brand) = LOWER(?) ORDER BY slug ASC",
+                (brand.strip(),),
+            ) as cursor:
+                rows = await cursor.fetchall()
+        else:
+            async with self.conn.execute(
+                "SELECT * FROM catalog_files ORDER BY brand ASC, slug ASC"
+            ) as cursor:
+                rows = await cursor.fetchall()
+        return [self._row_to_catalog_file(r) for r in rows]
+
+    async def delete_catalog_file(self, slug: str) -> bool:
+        cursor = await self.conn.execute(
+            "DELETE FROM catalog_files WHERE slug = ?", (slug.strip().lower(),)
+        )
+        await self.conn.commit()
+        return (cursor.rowcount or 0) > 0
 
     async def create_case(
         self,

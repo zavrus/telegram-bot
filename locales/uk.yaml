@@ -9,6 +9,7 @@ start:
 menu:
   order: "🛒 Замовити"
   ask: "💬 Консультація"
+  catalogs: "📚 Каталоги"
   price: "📋 Ціни для фахівців"
   orders: "📦 Мої замовлення"
   contact: "💬 Зв'язатися"
@@ -18,6 +19,7 @@ commands:
     start: "Головне меню"
     order: "Оформити замовлення"
     orders: "Мої замовлення"
+    catalog: "Каталоги та протоколи"
     price: "Ціни для фахівців"
     help: "Допомога"
     direct: "Запросити особистий контакт 1-на-1"
@@ -30,7 +32,10 @@ commands:
     info: "Показати картку звернення"
     ban: "Заблокувати користувача"
     unban: "Розблокувати користувача"
-    setprice: "Оновити прайс для бренду"
+    setprice: "Оновити прайс (korus або pressensa)"
+    setcatalog: "Завантажити каталог (/setcatalog <код>)"
+    catalogs: "Список завантажених каталогів"
+    delcatalog: "Видалити каталог (/delcatalog <код>)"
     t: "Надіслати швидкий шаблон (/t <код>)"
     templates: "Список шаблонів швидких відповідей"
     broadcast: "Розсилка за сегментами"
@@ -49,7 +54,8 @@ help:
 
     • 🛒 <b>Замовити</b> (/order) — покрокове оформлення замовлення з доставкою Новою Поштою.
     • 💬 <b>Консультація</b> — просто напишіть запитання, додайте фото, відео або голосове.
-    • 📋 <b>Ціни для фахівців</b> (/price) — доступ до прайсу після швидкої верифікації.
+    • 📚 <b>Каталоги</b> (/catalog) — каталоги, розкладки та протоколи по брендах Vector, TBTC, Pressensa, Korus.
+    • 📋 <b>Ціни для фахівців</b> (/price) — прайси Korus та Pressensa після швидкої верифікації.
     • 📦 <b>Мої замовлення</b> (/orders) — перегляд останніх замовлень і статусів доставки.
 
 ask:
@@ -68,6 +74,7 @@ post:
 intent:
   order: "Замовлення"
   ask: "Консультація"
+  catalog: "Каталог"
   price: "Прайс"
   contact: "Зв'язок"
   unknown: "Не вказано"
@@ -215,9 +222,21 @@ verify:
   approved_toast: "Фахівця верифіковано."
   rejected_toast: "Заявку відхилено."
   price_header: "<b>📋 Прайс для фахівців Korus Pro:</b>"
+  price_choose: "<b>📋 Прайси для верифікованих фахівців</b>\n\nУ нас діють два окремі прайси — оберіть потрібний:"
+  price_btn_korus: "📋 Прайс Korus (Korus, Vector, TBTC)"
+  price_btn_pressensa: "📋 Прайс Pressensa"
+  price_btn_both: "📦 Отримати обидва прайси"
+  price_label_korus: "Прайс Korus (усі бренди, крім Pressensa)"
+  price_label_pressensa: "Прайс Pressensa"
+  price_sent_toast: "Прайс надіслано!"
   price_empty: "Прайс-лист ще не завантажено. Напишіть нам, і менеджер надішле актуальні ціни."
-  price_set_usage: "Використання: прикріпіть PDF-файл або відповідайте на файл/текст командою <code>/setprice &lt;бренд|all&gt;</code>\nПриклад: <code>/setprice Vector</code> або <code>/setprice all</code>"
-  price_set_ok: "✅ Прайс для <b>{brand}</b> оновлено."
+  price_set_usage: |-
+    <b>Оновлення прайсів (віддаються лише верифікованим):</b>
+    Прикріпіть PDF-файл або відповідайте на файл командою:
+    • <code>/setprice korus</code> — Прайс Korus (Korus, Vector, TBTC — усе, крім Pressensa)
+    • <code>/setprice pressensa</code> — Прайс Pressensa
+  price_set_status_header: "\n<b>Поточний стан прайсів:</b>"
+  price_set_ok: "✅ Прайс <b>{brand}</b> оновлено."
 
 offhours:
   reply: "Дякуємо за звернення! Зараз неробочий час, ми відповімо з {start_time}."
@@ -360,7 +379,8 @@ admin:
 
     <b>Загальні команди в адмін-групі:</b>
     • /templates — список шаблонів швидких відповідей
-    • /setprice &lt;бренд|all&gt; — оновити PDF-прайс (прикріпіть файл або відповідайте на файл)
+    • /setcatalog &lt;код&gt; — завантажити PDF-каталог (/catalogs — список, /delcatalog — видалити)
+    • /setprice korus|pressensa — оновити PDF-прайс (лише для верифікованих)
     • /stats — статистика звернень і замовлень (/stats posts — топ-10 постів)
     • /broadcast — розсилка за сегментами (бренд, місто, верифіковані)
     • /export — вивантажити замовлення у CSV
@@ -452,3 +472,36 @@ instagram:
 export:
   empty: "Замовлень для експорту ще немає."
   csv_caption: "📄 Експорт замовлень ({count} шт.)"
+
+catalog_docs:
+  choose_brand: "<b>📚 Каталоги та протоколи Korus Pro</b>\n\nОберіть бренд, матеріали якого вас цікавлять:"
+  choose_doc: "<b>📚 Матеріали {brand}</b>\nОберіть потрібний документ або отримайте всі одразу:"
+  btn_vector: "📘 Vector (Нитки · PN)"
+  btn_tbtc: "📙 TBTC (Розкладка · Протокол)"
+  btn_pressensa: "📗 Pressensa"
+  btn_korus: "📕 Korus"
+  btn_general: "📚 Загальний каталог"
+  btn_all_brand: "📦 Отримати всі матеріали ({brand})"
+  not_ready: "Каталог <b>{brand}</b> зараз готується та скоро з'явиться тут. Напишіть нам повідомлення — менеджер надішле актуальні матеріали особисто."
+  sent_toast: "Каталог надіслано!"
+  not_found: "Документ не знайдено."
+  set_usage: |-
+    <b>Використання:</b> прикріпіть PDF/файл (або відповідайте на файл) командою:
+    <code>/setcatalog &lt;код&gt;</code>
+
+    <b>Стандартні коди:</b>
+    • <code>vector_threads</code> — Vector (Нитки)
+    • <code>vector_pn</code> — Vector (PN)
+    • <code>tbtc_layout</code> — TBTC (Розкладка)
+    • <code>tbtc_protocol</code> — TBTC (Протокол)
+    • <code>pressensa</code> — Pressensa (Каталог)
+    • <code>korus</code> — Korus (Каталог)
+    • <code>all</code> — Загальний каталог Korus Pro
+  set_ok: "✅ Каталог <b>{title}</b> (<code>{slug}</code>) збережено."
+  del_usage: "Використання: <code>/delcatalog &lt;код&gt;</code> (список кодів: /catalogs)"
+  del_ok: "🗑 Каталог <code>{slug}</code> видалено."
+  del_not_found: "⚠️ Каталог <code>{slug}</code> не знайдено."
+  list_title: "<b>📚 Завантажені каталоги:</b>"
+  list_hint: "<i>Щоб завантажити або оновити файл, надішліть PDF із підписом</i> <code>/setcatalog &lt;код&gt;</code>."
+  status_loaded: "✅ завантажено"
+  status_missing: "⏳ ще не завантажено"

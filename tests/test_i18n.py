@@ -132,12 +132,12 @@ class I18nAndStep11Tests(unittest.TestCase):
         texts = [btn.text for row in full.keyboard for btn in row]
         self.assertEqual(
             texts,
-            [t("menu.order"), t("menu.ask"), t("menu.price"), t("menu.orders")],
+            [t("menu.order"), t("menu.ask"), t("menu.catalogs"), t("menu.price"), t("menu.orders")],
         )
 
         minimal = build_main_menu_keyboard(orders_enabled=False, verify_enabled=False)
         texts_min = [btn.text for row in minimal.keyboard for btn in row]
-        self.assertEqual(texts_min, [t("menu.ask")])
+        self.assertEqual(texts_min, [t("menu.ask"), t("menu.catalogs")])
 
     def test_ticket_card_keyboard_direct_flag(self) -> None:
         ticket = Ticket(

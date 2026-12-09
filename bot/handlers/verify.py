@@ -22,7 +22,12 @@ from bot.database import Database
 from bot.i18n import t
 from bot.keyboards import build_main_menu_keyboard
 from bot.services.ticket_service import TicketService
-from bot.services.verify_service import VerifyAction, VerifyService
+from bot.services.verify_service import (
+    VerifyAction,
+    VerifyService,
+    build_price_chooser_keyboard,
+    map_brand_to_price_group,
+)
 from bot.utils import escape_html, format_person_label
 
 logger = logging.getLogger(__name__)
@@ -99,7 +104,15 @@ async def handle_price_or_verify_entry(
     profile = await db.get_user(user_id)
 
     if profile and profile.verify_status == "approved":
-        await verify_service.send_price_list(bot, user_id, brand=brand)
+        await state.clear()
+        await message.answer(
+            t("verify.price_choose"),
+            reply_markup=build_price_chooser_keyboard(),
+        )
+        # If user arrived specifically from a Pressensa or Korus/Vector/TBTC post, send that price immediately too
+        target_group = map_brand_to_price_group(brand)
+        if target_group is not None:
+            await verify_service.send_price_list(bot, user_id, group=target_group)
         return
 
     if profile and profile.verify_status == "pending":
@@ -110,6 +123,39 @@ async def handle_price_or_verify_entry(
     await state.set_state(VerifyStates.choose_role)
     await state.set_data({"brand": brand})
     await message.answer(t("verify.intro"), reply_markup=_role_keyboard())
+
+
+@router.callback_query(
+    F.message.chat.type == ChatType.PRIVATE,
+    F.data.startswith("price:get:"),
+)
+async def cb_get_verified_price(
+    callback: CallbackQuery,
+    state: FSMContext,
+    bot: Bot,
+    settings: Settings,
+    db: Database,
+    verify_service: VerifyService,
+) -> None:
+    """Strictly verified-only price delivery callback (korus / pressensa / both)."""
+    assert callback.data is not None
+    group = callback.data.split("price:get:", 1)[1]
+    user_id = callback.from_user.id
+
+    if not await verify_service.is_verified(user_id):
+        await callback.answer()
+        if callback.message:
+            profile = await db.get_user(user_id)
+            if profile and profile.verify_status == "pending":
+                await callback.message.answer(t("verify.already_pending"))
+            elif settings.verify_enabled:
+                await state.clear()
+                await state.set_state(VerifyStates.choose_role)
+                await callback.message.answer(t("verify.intro"), reply_markup=_role_keyboard())
+        return
+
+    await callback.answer(t("verify.price_sent_toast"))
+    await verify_service.send_price_list(bot, user_id, group=group)
 
 
 @router.message(F.chat.type == ChatType.PRIVATE, Command("price"))
@@ -403,25 +449,39 @@ async def cmd_setprice(
 
     brand_arg = (command.args or "").strip()
     if not brand_arg:
-        await message.reply(t("verify.price_set_usage"))
+        existing_prices = {p.brand.lower(): p for p in await db.list_prices()}
+        status_lines = [t("verify.price_set_usage"), t("verify.price_set_status_header")]
+        for key, label_key in (
+            ("korus", "verify.price_label_korus"),
+            ("pressensa", "verify.price_label_pressensa"),
+        ):
+            st = t("catalog_docs.status_loaded") if key in existing_prices else t("catalog_docs.status_missing")
+            status_lines.append(f"• <code>{key}</code> — {t(label_key)} ({st})")
+        await message.reply("\n".join(status_lines))
         return
 
-    brand = brand_arg.split()[0]
+    raw_key = brand_arg.split()[0].strip().lower()
+    brand = "pressensa" if raw_key == "pressensa" else ("korus" if raw_key == "korus" else brand_arg.split()[0])
+    default_caption = (
+        t("verify.price_label_pressensa")
+        if brand == "pressensa"
+        else (t("verify.price_label_korus") if brand == "korus" else f"📋 Прайс {brand}")
+    )
     file_id: str | None = None
     caption: str | None = None
 
     if message.document:
         file_id = message.document.file_id
-        caption = f"📋 Прайс {brand}"
+        caption = default_caption
     elif message.reply_to_message:
         reply = message.reply_to_message
         if reply.document:
             file_id = reply.document.file_id
-            caption = reply.caption or f"📋 Прайс {brand}"
+            caption = reply.caption or default_caption
         elif reply.text:
             caption = reply.text
     else:
-        rest = brand_arg[len(brand) :].strip()
+        rest = brand_arg[len(brand_arg.split()[0]) :].strip()
         if rest:
             caption = rest
 
@@ -435,4 +495,9 @@ async def cmd_setprice(
         caption=caption,
         updated_by=message.from_user.id,
     )
-    await message.reply(t("verify.price_set_ok", brand=escape_html(brand)))
+    display_label = (
+        t("verify.price_label_pressensa")
+        if brand == "pressensa"
+        else (t("verify.price_label_korus") if brand == "korus" else brand)
+    )
+    await message.reply(t("verify.price_set_ok", brand=escape_html(display_label)))

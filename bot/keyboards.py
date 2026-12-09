@@ -31,13 +31,13 @@ def build_main_menu_keyboard(
     first_row.append(KeyboardButton(text=t("menu.ask")))
     rows.append(first_row)
 
-    second_row: list[KeyboardButton] = []
+    second_row: list[KeyboardButton] = [KeyboardButton(text=t("menu.catalogs"))]
     if verify_enabled:
         second_row.append(KeyboardButton(text=t("menu.price")))
+    rows.append(second_row)
+
     if orders_enabled:
-        second_row.append(KeyboardButton(text=t("menu.orders")))
-    if second_row:
-        rows.append(second_row)
+        rows.append([KeyboardButton(text=t("menu.orders"))])
 
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
 
