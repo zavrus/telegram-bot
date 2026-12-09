@@ -35,11 +35,7 @@ class AIDraftService:
         return self.settings.ai_draft_enabled
 
     def _build_system_prompt(self, *, is_verified: bool, brand: str | None) -> str:
-        price_rule = (
-            "Клієнт ВЕРИФІКОВАНИЙ — можна називати ціни з каталогу."
-            if is_verified
-            else "Клієнт НЕ ВЕРИФІКОВАНИЙ — суворо заборонено називати ціни; запропонуйте пройти швидку верифікацію (/price)."
-        )
+        is_eu = self.settings.region == "eu"
         products_info = ""
         target_brands = [brand] if (brand and self.catalog.list_products(brand)) else self.catalog.list_brands()
         lines: list[str] = []
@@ -50,8 +46,27 @@ class AIDraftService:
                 else:
                     lines.append(f"- {p.name} ({b})")
         if lines:
-            products_info = "\nКаталог:\n" + "\n".join(lines[:20])
+            header = "\nCatalog:\n" if is_eu else "\nКаталог:\n"
+            products_info = header + "\n".join(lines[:20])
 
+        if is_eu:
+            price_rule = (
+                "Client is VERIFIED — you may share wholesale prices from the catalog."
+                if is_verified
+                else "Client is NOT VERIFIED — strictly DO NOT share prices; invite them to complete quick verification (/price)."
+            )
+            return (
+                "You are an assistant for a Korus Pro Europe B2B manager (medical aesthetics, EU). "
+                "Write a concise, polite reply draft in English. "
+                "Do not translate brand or product names. "
+                f"{price_rule}{products_info}"
+            )
+
+        price_rule = (
+            "Клієнт ВЕРИФІКОВАНИЙ — можна називати ціни з каталогу."
+            if is_verified
+            else "Клієнт НЕ ВЕРИФІКОВАНИЙ — суворо заборонено називати ціни; запропонуйте пройти швидку верифікацію (/price)."
+        )
         return (
             "Ти — помічник менеджера B2B-компанії Korus Pro (медична естетика, Україна). "
             "Склади стислу, ввічливу чернетку відповіді клієнту українською мовою. "
@@ -95,8 +110,34 @@ class AIDraftService:
         brand: str | None,
         is_verified: bool,
     ) -> str:
-        """Offline/fallback Ukrainian draft using catalog data when external KB URL is unset."""
+        """Offline/fallback draft using catalog data when external KB URL is unset."""
         q_lower = question.lower()
+        if self.settings.region == "eu":
+            brand_hint = f" for {brand}" if brand else ""
+            if any(word in q_lower for word in ("price", "cost", "how much", "wholesale")):
+                if is_verified and brand and self.catalog.list_products(brand):
+                    items = "\n".join(
+                        f"• {p.name} — {p.price}"
+                        for p in self.catalog.list_products(brand)
+                        if p.price
+                    )
+                    return f"Hello! Current {brand} wholesale prices:\n{items}\n\nWhich items and quantities would you like to order?"
+                if not is_verified:
+                    return (
+                        "Hello! Wholesale specialist prices unlock immediately after quick verification "
+                        "(tap «📋 Specialist Prices» or send /price). We will share the full price list right after."
+                    )
+            if any(word in q_lower for word in ("ship", "deliver", "courier", "dhl", "dpd", "track")):
+                return (
+                    "Hello! We ship across the EU via courier (DHL / DPD / GLS) within 1 business day "
+                    "after order confirmation and share the tracking number upon dispatch."
+                )
+            return (
+                f"Hello! Thank you for reaching out{brand_hint}. "
+                "Please let us know which products and quantities you are interested in, "
+                "and we will prepare full details and assist with your order."
+            )
+
         brand_hint = f" лінійки {brand}" if brand else ""
         if any(word in q_lower for word in ("цін", "прайс", "скільки", "кошту")):
             if is_verified and brand and self.catalog.list_products(brand):
@@ -166,7 +207,7 @@ class AIDraftService:
                 "brand": ticket.brand,
                 "intent": ticket.intent,
                 "verified": is_verified,
-                "language": "uk",
+                "language": "en" if self.settings.region == "eu" else "uk",
             }
 
         response = await self._post_json(url, payload, headers)

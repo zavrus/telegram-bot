@@ -258,7 +258,12 @@ class ScheduleService:
         Automatically transitions delivered orders to 'delivered'.
         Returns count of orders auto-marked as delivered.
         """
-        if self.np_client is None or self.order_service is None or not self.np_client.is_configured:
+        if (
+            self.settings.region != "ua"
+            or self.np_client is None
+            or self.order_service is None
+            or not self.np_client.is_configured
+        ):
             return 0
 
         now = now_utc or datetime.now(timezone.utc)

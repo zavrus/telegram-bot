@@ -1,0 +1,57 @@
+# Korus Pro Europe Product Catalog (EUR)
+# Brand & product names stay unchanged.
+# price_eur is shown ONLY to verified specialists.
+# cycle_days — recommended repeat-order cycle in days.
+
+brands:
+  Korus:
+    - code: korus_soft
+      name: "Korus Filler Soft 1 ml"
+      price_eur: 58
+      cycle_days: 45
+    - code: korus_deep
+      name: "Korus Filler Deep 1 ml"
+      price_eur: 62
+      cycle_days: 45
+    - code: korus_volume
+      name: "Korus Filler Volume 1 ml"
+      price_eur: 68
+      cycle_days: 60
+
+  Vector:
+    - code: vector_pn_premium
+      name: "Vector PN Premium"
+      price_eur: 75
+      cycle_days: 30
+    - code: vector_pn_eye
+      name: "Vector PN Eye"
+      price_eur: 64
+      cycle_days: 30
+    - code: vector_meso_lift
+      name: "Vector Meso Lift"
+      price_eur: 59
+      cycle_days: 30
+
+  Pressensa:
+    - code: pressensa_meso_glow
+      name: "Pressensa Meso Glow"
+      price_eur: 49
+      cycle_days: 30
+    - code: pressensa_eye_contour
+      name: "Pressensa Eye Contour"
+      price_eur: 45
+      cycle_days: 30
+    - code: pressensa_lipo
+      name: "Pressensa Lipo Complex"
+      price_eur: 54
+      cycle_days: 45
+
+  TBTC:
+    - code: tbtc_peel_bio
+      name: "TBTC Peel Bio"
+      price_eur: 69
+      cycle_days: 30
+    - code: tbtc_peel_revital
+      name: "TBTC Peel Revital"
+      price_eur: 74
+      cycle_days: 30

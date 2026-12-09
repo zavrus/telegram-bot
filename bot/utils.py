@@ -64,7 +64,79 @@ _INTENT_SOURCE_RE = re.compile(r"^(order|ask|catalog|protocol|price|contact)_([A
 _SOURCE_ONLY_RE = re.compile(r"^((?:site|ig|fb|utm|qr|src)_[A-Za-z0-9_-]{1,48})$", re.IGNORECASE)
 _HASHTAG_RE = re.compile(r"#([^\s#.,!?;:()\[\]{}\"'«»]+)", re.UNICODE)
 _UA_PHONE_RE = re.compile(r"^\+380\d{9}$")
-_TTN_RE = re.compile(r"^[A-Za-z0-9\-]{8,24}$")
+_INTL_PHONE_RE = re.compile(r"^\+[1-9]\d{6,14}$")
+_TTN_RE = re.compile(r"^[A-Za-z0-9\-]{6,32}$")
+
+# Longest-prefix-first calling code table -> (ISO2, flag)
+_CALLING_CODE_COUNTRIES: tuple[tuple[str, str, str], ...] = (
+    ("+380", "UA", "🇺🇦"),
+    ("+420", "CZ", "🇨🇿"),
+    ("+421", "SK", "🇸🇰"),
+    ("+370", "LT", "🇱🇹"),
+    ("+371", "LV", "🇱🇻"),
+    ("+372", "EE", "🇪🇪"),
+    ("+373", "MD", "🇲🇩"),
+    ("+359", "BG", "🇧🇬"),
+    ("+351", "PT", "🇵🇹"),
+    ("+358", "FI", "🇫🇮"),
+    ("+353", "IE", "🇮🇪"),
+    ("+385", "HR", "🇭🇷"),
+    ("+386", "SI", "🇸🇮"),
+    ("+352", "LU", "🇱🇺"),
+    ("+357", "CY", "🇨🇾"),
+    ("+356", "MT", "🇲🇹"),
+    ("+972", "IL", "🇮🇱"),
+    ("+971", "AE", "🇦🇪"),
+    ("+48", "PL", "🇵🇱"),
+    ("+49", "DE", "🇩🇪"),
+    ("+44", "GB", "🇬🇧"),
+    ("+33", "FR", "🇫🇷"),
+    ("+39", "IT", "🇮🇹"),
+    ("+34", "ES", "🇪🇸"),
+    ("+31", "NL", "🇳🇱"),
+    ("+32", "BE", "🇧🇪"),
+    ("+43", "AT", "🇦🇹"),
+    ("+41", "CH", "🇨🇭"),
+    ("+36", "HU", "🇭🇺"),
+    ("+40", "RO", "🇷🇴"),
+    ("+46", "SE", "🇸🇪"),
+    ("+47", "NO", "🇳🇴"),
+    ("+45", "DK", "🇩🇰"),
+    ("+30", "GR", "🇬🇷"),
+    ("+90", "TR", "🇹🇷"),
+    ("+1", "US/CA", "🇺🇸"),
+)
+
+
+@dataclass(frozen=True)
+class PhoneParseResult:
+    phone: str
+    country_code: str  # e.g. "UA", "PL", "DE", "INTL"
+    country_flag: str  # e.g. "🇺🇦", "🇵🇱", "🌍"
+    is_ukraine: bool
+    country_mismatch: bool
+
+    @property
+    def country_badge(self) -> str:
+        return f"{self.country_flag} {self.country_code}"
+
+
+def detect_phone_country(phone: str | None) -> tuple[str, str]:
+    """Return (ISO code, flag emoji) for a normalized E.164 phone number."""
+    if not phone:
+        return "INTL", "🌍"
+    cleaned = phone.strip()
+    for prefix, iso, flag in _CALLING_CODE_COUNTRIES:
+        if cleaned.startswith(prefix):
+            return iso, flag
+    return "INTL", "🌍"
+
+
+def is_foreign_phone_for_region(phone: str | None, *, region: str = "ua") -> bool:
+    """Return True when a Ukrainian-region bot receives a non-Ukrainian phone number."""
+    if not phone or region != "ua":
+        return False
+    return not phone.strip().startswith("+380")
 
 
 def normalize_ua_phone(raw: str | None) -> str | None:
@@ -85,11 +157,60 @@ def normalize_ua_phone(raw: str | None) -> str | None:
     return None
 
 
-def normalize_ttn(raw: str | None) -> str | None:
-    """Validate Nova Poshta TTN string (digits/alphanumeric 8..24 chars)."""
+def normalize_phone(
+    raw: str | None,
+    *,
+    default_region: str = "ua",
+    from_contact: bool = False,
+) -> PhoneParseResult | None:
+    """
+    Validate and normalize Ukrainian or international E.164 phone numbers.
+    - Ukrainian local formats ('0671234567', '380671234567', '+380671234567') always normalize to +380XXXXXXXXX.
+    - International numbers with '+' or '00' prefix (or bare digits from Telegram Contact sharing) normalize to +<E.164>.
+    - When default_region == 'ua', non-+380 numbers are accepted with country_mismatch=True so the bot can
+      ask for an extra confirmation step and flag the order card for admins.
+    """
     if not raw:
         return None
-    cleaned = re.sub(r"\s+", "", raw.strip())
+
+    ua = normalize_ua_phone(raw)
+    if ua is not None:
+        return PhoneParseResult(
+            phone=ua,
+            country_code="UA",
+            country_flag="🇺🇦",
+            is_ukraine=True,
+            country_mismatch=False,
+        )
+
+    cleaned = re.sub(r"[\s\-\(\)\.]+", "", raw.strip())
+    if cleaned.startswith("00") and len(cleaned) >= 9 and cleaned[2:].isdigit():
+        cleaned = f"+{cleaned[2:]}"
+    elif from_contact and cleaned.isdigit() and 7 <= len(cleaned) <= 15:
+        cleaned = f"+{cleaned}"
+
+    if not _INTL_PHONE_RE.match(cleaned):
+        return None
+
+    iso, flag = detect_phone_country(cleaned)
+    is_ua = cleaned.startswith("+380")
+    return PhoneParseResult(
+        phone=cleaned,
+        country_code=iso,
+        country_flag=flag,
+        is_ukraine=is_ua,
+        country_mismatch=(default_region == "ua" and not is_ua),
+    )
+
+
+def normalize_ttn(raw: str | None) -> str | None:
+    """Validate shipment tracking number (6..32 alphanumeric/dash chars) or tracking URL."""
+    if not raw:
+        return None
+    stripped = raw.strip()
+    if stripped.startswith(("http://", "https://")) and " " not in stripped and len(stripped) <= 256:
+        return stripped
+    cleaned = re.sub(r"\s+", "", stripped)
     if _TTN_RE.match(cleaned):
         return cleaned
     return None
@@ -97,6 +218,15 @@ def normalize_ttn(raw: str | None) -> str | None:
 
 def build_novaposhta_tracking_url(ttn: str) -> str:
     return f"https://tracking.novaposhta.ua/#/uk?id={ttn}"
+
+
+def build_tracking_url(tracking_number: str, *, region: str = "ua") -> str:
+    """Return Nova Poshta link for UA, direct URL if provided, or universal 17TRACK link for EU."""
+    if tracking_number.startswith(("http://", "https://")):
+        return tracking_number
+    if region == "eu":
+        return f"https://t.17track.net/en#nums={tracking_number}"
+    return build_novaposhta_tracking_url(tracking_number)
 
 
 def extract_hashtags(text: str | None) -> set[str]:
@@ -119,7 +249,7 @@ def detect_post_button_mode(text: str | None) -> PostButtonMode:
         return "none"
     if "#протокол" in tags or "#protocol" in tags:
         return "protocol"
-    if "#info" in tags or "#навчання" in tags:
+    if "#info" in tags or "#навчання" in tags or "#training" in tags:
         return "contact"
     return "intent"
 

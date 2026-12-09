@@ -20,7 +20,7 @@ from bot.config import Settings, load_settings
 from bot.database import Database
 from bot.fsm_storage import SQLiteFSMStorage
 from bot.handlers import register_routers
-from bot.i18n import get_locale_store, t
+from bot.i18n import init_locale_store, t
 from bot.services.ai_draft_service import AIDraftService
 from bot.services.backup_service import BackupService
 from bot.services.broadcast_service import BroadcastService
@@ -107,8 +107,8 @@ async def _configure_bot_commands(bot: Bot, settings: Settings) -> None:
 
 async def run_bot() -> None:
     settings = load_settings()
-    # Initialize locale store from configured path
-    get_locale_store()
+    # Initialize locale store from configured path (locales/uk.yaml for UA, locales/en.yaml for EU)
+    init_locale_store(settings.locale_path)
 
     logging.basicConfig(
         level=getattr(logging, settings.log_level, logging.INFO),

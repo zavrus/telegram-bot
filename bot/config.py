@@ -62,6 +62,8 @@ class Settings:
     brands_path: Path
     catalog_path: Path
     log_level: str
+    region: str = "ua"
+    currency: str = "UAH"
     np_tracking_interval_hours: int = 3
     backup_enabled: bool = True
     backup_time: str = "03:00"
@@ -125,6 +127,14 @@ def load_settings(env_path: str | Path | None = None) -> Settings:
 
     root_dir = Path(__file__).resolve().parent.parent
 
+    region_raw = (os.getenv("REGION", "ua").strip().lower() or "ua")
+    region = "eu" if region_raw in {"eu", "en", "europe"} else "ua"
+    default_currency = "EUR" if region == "eu" else "UAH"
+    default_tz = "Europe/Berlin" if region == "eu" else "Europe/Kyiv"
+    default_locale = root_dir / "locales" / ("en.yaml" if region == "eu" else "uk.yaml")
+    default_catalog = root_dir / "config" / ("catalog_eu.yaml" if region == "eu" else "catalog.yaml")
+    default_templates = root_dir / ("templates_en.yaml" if region == "eu" else "templates_uk.yaml")
+
     return Settings(
         bot_token=bot_token,
         admin_group_id=admin_group_id,
@@ -136,13 +146,15 @@ def load_settings(env_path: str | Path | None = None) -> Settings:
         topic_system_id=_parse_optional_int(os.getenv("TOPIC_SYSTEM_ID")),
         work_hours=os.getenv("WORK_HOURS", "09:00-19:00").strip() or "09:00-19:00",
         work_days=os.getenv("WORK_DAYS", "1-5").strip() or "1-5",
-        timezone=os.getenv("TIMEZONE", "Europe/Kyiv").strip() or "Europe/Kyiv",
+        timezone=os.getenv("TIMEZONE", default_tz).strip() or default_tz,
         sla_minutes=int(os.getenv("SLA_MINUTES", "30").strip() or "30"),
         direct_enabled=_parse_bool(os.getenv("DIRECT_ENABLED"), default=False),
         orders_enabled=_parse_bool(os.getenv("ORDERS_ENABLED"), default=True),
         verify_enabled=_parse_bool(os.getenv("VERIFY_ENABLED"), default=True),
         reserve_copy_enabled=_parse_bool(os.getenv("RESERVE_COPY_ENABLED"), default=False),
         nova_poshta_api_key=os.getenv("NOVA_POSHTA_API_KEY", "").strip(),
+        region=region,
+        currency=os.getenv("CURRENCY", default_currency).strip().upper() or default_currency,
         np_tracking_interval_hours=int(
             os.getenv("NP_TRACKING_INTERVAL_HOURS", "3").strip() or "3"
         ),
@@ -150,8 +162,8 @@ def load_settings(env_path: str | Path | None = None) -> Settings:
         backup_time=os.getenv("BACKUP_TIME", "03:00").strip() or "03:00",
         backup_retention=int(os.getenv("BACKUP_RETENTION", "14").strip() or "14"),
         templates_path=Path(
-            os.getenv("TEMPLATES_PATH", str(root_dir / "templates_uk.yaml")).strip()
-            or str(root_dir / "templates_uk.yaml")
+            os.getenv("TEMPLATES_PATH", str(default_templates)).strip()
+            or str(default_templates)
         ),
         topic_cases_id=_parse_optional_int(os.getenv("TOPIC_CASES_ID")),
         cases_enabled=_parse_bool(os.getenv("CASES_ENABLED"), default=True),
@@ -183,16 +195,16 @@ def load_settings(env_path: str | Path | None = None) -> Settings:
         auto_claim_on_reply=_parse_bool(os.getenv("AUTO_CLAIM_ON_REPLY"), default=True),
         database_path=Path(os.getenv("DATABASE_PATH", "data/bot.db").strip() or "data/bot.db"),
         locale_path=Path(
-            os.getenv("LOCALE_PATH", str(root_dir / "locales" / "uk.yaml")).strip()
-            or str(root_dir / "locales" / "uk.yaml")
+            os.getenv("LOCALE_PATH", str(default_locale)).strip()
+            or str(default_locale)
         ),
         brands_path=Path(
             os.getenv("BRANDS_PATH", str(root_dir / "config" / "brands.yaml")).strip()
             or str(root_dir / "config" / "brands.yaml")
         ),
         catalog_path=Path(
-            os.getenv("CATALOG_PATH", str(root_dir / "config" / "catalog.yaml")).strip()
-            or str(root_dir / "config" / "catalog.yaml")
+            os.getenv("CATALOG_PATH", str(default_catalog)).strip()
+            or str(default_catalog)
         ),
         log_level=os.getenv("LOG_LEVEL", "INFO").strip().upper() or "INFO",
     )

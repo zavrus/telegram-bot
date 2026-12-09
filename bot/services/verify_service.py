@@ -343,7 +343,7 @@ class VerifyService:
                     else (
                         t("verify.price_label_korus")
                         if low_b == "korus"
-                        else f"📋 Прайс {item.brand}"
+                        else t("verify.price_label_generic", brand=item.brand)
                     )
                 )
                 caption = item.caption or default_cap

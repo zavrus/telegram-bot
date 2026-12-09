@@ -14,10 +14,12 @@ from bot.database import Database, Order, OrderStatus
 from bot.i18n import t
 from bot.services.ticket_service import TicketService
 from bot.utils import (
-    build_novaposhta_tracking_url,
     build_topic_link,
+    build_tracking_url,
+    detect_phone_country,
     escape_html,
     format_person_label,
+    is_foreign_phone_for_region,
 )
 
 if TYPE_CHECKING:
@@ -73,7 +75,12 @@ def can_client_cancel(status: str) -> bool:
     return status in {"new", "confirmed"}
 
 
-def render_order_card(order: Order, *, client_label: str | None = None) -> str:
+def render_order_card(
+    order: Order,
+    *,
+    client_label: str | None = None,
+    region: str = "ua",
+) -> str:
     text = t(
         "order.card",
         id=escape_html(order.id),
@@ -85,6 +92,9 @@ def render_order_card(order: Order, *, client_label: str | None = None) -> str:
         payment=format_payment_label(order.payment),
         status=format_order_status(order.status),
     )
+    if is_foreign_phone_for_region(order.phone, region=region):
+        iso, flag = detect_phone_country(order.phone)
+        text += t("order.card_foreign_phone", country=escape_html(f"{flag} {iso}"))
     if client_label:
         text += t("order.card_client", client=client_label)
     if order.comment:
@@ -170,9 +180,9 @@ def format_order_summary(
 
     product_code = data.get("product_code")
     prod = catalog.get_product(str(product_code)) if product_code else None
-    if is_verified and prod and prod.price_uah is not None:
-        total = f"{prod.price_uah * qty:,} грн".replace(",", " ")
-        text += t("order.summary_price_verified", total=total)
+    formatted_total = prod.format_total(qty) if prod else None
+    if is_verified and formatted_total is not None:
+        text += t("order.summary_price_verified", total=formatted_total)
     elif not is_verified:
         text += t("order.summary_price_unverified")
 
@@ -250,7 +260,7 @@ class OrderService:
             card_msg = await bot.send_message(
                 chat_id=self.settings.admin_group_id,
                 message_thread_id=ticket.topic_id,
-                text=render_order_card(order),
+                text=render_order_card(order, region=self.settings.region),
                 reply_markup=build_order_admin_keyboard(order),
             )
             card_msg_ids[str(ticket.topic_id)] = card_msg.message_id
@@ -263,7 +273,11 @@ class OrderService:
                         summary_msg = await bot.send_message(
                             chat_id=self.settings.admin_group_id,
                             message_thread_id=orders_topic_id,
-                            text=render_order_card(order, client_label=client_label),
+                            text=render_order_card(
+                                order,
+                                client_label=client_label,
+                                region=self.settings.region,
+                            ),
                             reply_markup=build_order_admin_keyboard(order, topic_url=topic_url),
                         )
                         card_msg_ids[str(orders_topic_id)] = summary_msg.message_id
@@ -303,7 +317,11 @@ class OrderService:
 
         for thread_str, msg_id in order.card_msg_ids.items():
             is_client_topic = client_topic_id is not None and str(client_topic_id) == thread_str
-            text = render_order_card(order, client_label=None if is_client_topic else client_label)
+            text = render_order_card(
+                order,
+                client_label=None if is_client_topic else client_label,
+                region=self.settings.region,
+            )
             markup = build_order_admin_keyboard(
                 order, topic_url=None if is_client_topic else topic_url
             )
@@ -359,7 +377,7 @@ class OrderService:
                     text=t("order.confirmed", id=escape_html(updated.id)),
                 )
             elif target_status == "shipped" and updated.ttn:
-                track_url = build_novaposhta_tracking_url(updated.ttn)
+                track_url = build_tracking_url(updated.ttn, region=self.settings.region)
                 kb = InlineKeyboardMarkup(
                     inline_keyboard=[
                         [

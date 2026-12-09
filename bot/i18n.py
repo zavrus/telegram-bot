@@ -53,6 +53,13 @@ class LocaleStore:
 _default_store: LocaleStore | None = None
 
 
+def init_locale_store(path: Path | str = DEFAULT_LOCALE_PATH) -> LocaleStore:
+    """Initialize and set the active process-wide locale store (e.g. locales/uk.yaml or locales/en.yaml)."""
+    global _default_store
+    _default_store = LocaleStore(path)
+    return _default_store
+
+
 def get_locale_store(path: Path | str | None = None) -> LocaleStore:
     global _default_store
     if path is not None:
@@ -63,5 +70,5 @@ def get_locale_store(path: Path | str | None = None) -> LocaleStore:
 
 
 def t(key: str, **kwargs: Any) -> str:
-    """Translate a dot-separated key from locales/uk.yaml with optional format args."""
+    """Translate a dot-separated key from the active locale file with optional format args."""
     return get_locale_store().get(key, **kwargs)

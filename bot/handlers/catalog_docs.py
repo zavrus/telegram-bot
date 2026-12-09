@@ -24,23 +24,28 @@ menu_router.message.filter(F.chat.type == ChatType.PRIVATE)
 # Callbacks & admin upload commands
 router = Router(name="catalog_docs")
 
-# Standard preset catalog & protocol slots: slug -> (brand, default_title)
-CATALOG_PRESETS: dict[str, tuple[str, str]] = {
-    "vector_threads": ("Vector", "Vector — Нитки"),
-    "vector_pn": ("Vector", "Vector — PN"),
-    "vector_protocol": ("Vector", "Vector — Протокол"),
-    "tbtc_layout": ("TBTC", "TBTC — Розкладка"),
-    "tbtc_protocol": ("TBTC", "TBTC — Протокол"),
-    "pressensa": ("Pressensa", "Pressensa — Каталог"),
-    "pressensa_protocol": ("Pressensa", "Pressensa — Протокол"),
-    "korus": ("Korus", "Korus — Каталог"),
-    "korus_protocol": ("Korus", "Korus — Протокол"),
-    "all": ("Загальний", "Загальний каталог Korus Pro"),
+# Standard preset catalog & protocol slots: slug -> (brand_or_none_for_general, title_locale_key)
+CATALOG_PRESET_KEYS: dict[str, tuple[str | None, str]] = {
+    "vector_threads": ("Vector", "catalog_docs.preset_vector_threads"),
+    "vector_pn": ("Vector", "catalog_docs.preset_vector_pn"),
+    "vector_protocol": ("Vector", "catalog_docs.preset_vector_protocol"),
+    "tbtc_layout": ("TBTC", "catalog_docs.preset_tbtc_layout"),
+    "tbtc_protocol": ("TBTC", "catalog_docs.preset_tbtc_protocol"),
+    "pressensa": ("Pressensa", "catalog_docs.preset_pressensa"),
+    "pressensa_protocol": ("Pressensa", "catalog_docs.preset_pressensa_protocol"),
+    "korus": ("Korus", "catalog_docs.preset_korus"),
+    "korus_protocol": ("Korus", "catalog_docs.preset_korus_protocol"),
+    "all": (None, "catalog_docs.preset_all"),
 }
 
 
 def is_protocol_item(item: CatalogFile) -> bool:
-    return "protocol" in item.slug.lower() or "протокол" in item.title.lower()
+    return (
+        "protocol" in item.slug.lower()
+        or "протокол" in item.title.lower()
+        or "protocol" in item.title.lower()
+    )
+
 
 _BRAND_BUTTON_KEYS: list[tuple[str, str]] = [
     ("Vector", "catalog_docs.btn_vector"),
@@ -53,8 +58,11 @@ _BRAND_BUTTON_KEYS: list[tuple[str, str]] = [
 def resolve_catalog_preset(slug: str, custom_title: str | None = None) -> tuple[str, str]:
     """Return (brand, title) for a preset or custom catalog slug."""
     clean = slug.strip().lower()
-    if clean in CATALOG_PRESETS:
-        brand, default_title = CATALOG_PRESETS[clean]
+    general_brand = t("catalog_docs.general_brand")
+    if clean in CATALOG_PRESET_KEYS:
+        brand_raw, title_key = CATALOG_PRESET_KEYS[clean]
+        brand = brand_raw if brand_raw is not None else general_brand
+        default_title = t(title_key)
         return brand, (custom_title.strip() if custom_title and custom_title.strip() else default_title)
 
     # Infer brand from prefix if admin creates a custom slug like 'vector_new'
@@ -69,7 +77,7 @@ def resolve_catalog_preset(slug: str, custom_title: str | None = None) -> tuple[
             return brand, title
 
     title = custom_title.strip() if custom_title and custom_title.strip() else clean
-    return "Загальний", title
+    return general_brand, title
 
 
 async def build_catalog_brands_keyboard(db: Database) -> InlineKeyboardMarkup:
@@ -77,13 +85,14 @@ async def build_catalog_brands_keyboard(db: Database) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text=t(label_key), callback_data=f"cat:brand:{brand}")]
         for brand, label_key in _BRAND_BUTTON_KEYS
     ]
-    general_files = await db.list_catalog_files(brand="Загальний")
+    general_brand = t("catalog_docs.general_brand")
+    general_files = await db.list_catalog_files(brand=general_brand)
     if general_files:
         rows.append(
             [
                 InlineKeyboardButton(
                     text=t("catalog_docs.btn_general"),
-                    callback_data="cat:brand:Загальний",
+                    callback_data=f"cat:brand:{general_brand}",
                 )
             ]
         )
@@ -393,7 +402,7 @@ async def cmd_admin_catalogs(
     uploaded = {item.slug: item for item in await db.list_catalog_files()}
     lines = [t("catalog_docs.list_title"), ""]
 
-    for slug, (_brand, default_title) in CATALOG_PRESETS.items():
+    for slug, (_brand, title_key) in CATALOG_PRESET_KEYS.items():
         if slug in uploaded:
             item = uploaded.pop(slug)
             lines.append(
@@ -401,7 +410,7 @@ async def cmd_admin_catalogs(
             )
         else:
             lines.append(
-                f"• <code>{escape_html(slug)}</code> — {escape_html(default_title)} ({t('catalog_docs.status_missing')})"
+                f"• <code>{escape_html(slug)}</code> — {escape_html(t(title_key))} ({t('catalog_docs.status_missing')})"
             )
 
     for slug, item in sorted(uploaded.items()):

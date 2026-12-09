@@ -78,7 +78,18 @@ class CatalogProduct:
     name: str
     price: str | None = None
     price_uah: int | None = None
+    price_eur: float | None = None
     cycle_days: int | None = None
+
+    def format_total(self, qty: int) -> str | None:
+        if self.price_eur is not None:
+            total = self.price_eur * qty
+            if float(total).is_integer():
+                return f"€{int(total):,}".replace(",", " ")
+            return f"€{total:,.2f}".replace(",", " ")
+        if self.price_uah is not None:
+            return f"{self.price_uah * qty:,} грн".replace(",", " ")
+        return None
 
 
 class Catalog:
@@ -113,9 +124,16 @@ class Catalog:
                     continue
                 price_uah_raw = item.get("price_uah")
                 price_uah = int(price_uah_raw) if price_uah_raw is not None else None
-                price_str = str(item.get("price")).strip() if item.get("price") is not None else (
-                    f"{price_uah} грн" if price_uah is not None else None
-                )
+                price_eur_raw = item.get("price_eur")
+                price_eur = float(price_eur_raw) if price_eur_raw is not None else None
+                if item.get("price") is not None:
+                    price_str: str | None = str(item.get("price")).strip()
+                elif price_eur is not None:
+                    price_str = f"€{int(price_eur)}" if price_eur.is_integer() else f"€{price_eur:.2f}"
+                elif price_uah is not None:
+                    price_str = f"{price_uah} грн"
+                else:
+                    price_str = None
                 cycle_raw = item.get("cycle_days")
                 cycle_days = int(cycle_raw) if cycle_raw is not None else None
                 prod = CatalogProduct(
@@ -124,6 +142,7 @@ class Catalog:
                     name=name,
                     price=price_str,
                     price_uah=price_uah,
+                    price_eur=price_eur,
                     cycle_days=cycle_days,
                 )
                 products.append(prod)

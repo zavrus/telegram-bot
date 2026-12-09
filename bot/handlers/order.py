@@ -32,9 +32,9 @@ from bot.services.order_service import (
 )
 from bot.services.ticket_service import TicketService
 from bot.utils import (
-    build_novaposhta_tracking_url,
+    build_tracking_url,
     escape_html,
-    normalize_ua_phone,
+    normalize_phone,
     truncate_text,
 )
 
@@ -56,6 +56,7 @@ class OrderStates(StatesGroup):
     enter_qty = State()
     reuse_contact = State()
     enter_phone = State()
+    confirm_foreign_phone = State()
     enter_recipient = State()
     np_city = State()
     np_warehouse = State()
@@ -213,9 +214,16 @@ async def _show_delivery(
     state: FSMContext,
     np_client: NovaPoshtaClient | None = None,
     *,
+    settings: Settings | None = None,
     force_manual: bool = False,
 ) -> None:
-    if not force_manual and np_client is not None and np_client.is_configured:
+    use_np = (
+        not force_manual
+        and (settings is None or settings.region == "ua")
+        and np_client is not None
+        and np_client.is_configured
+    )
+    if use_np:
         await state.set_state(OrderStates.np_city)
         kb = InlineKeyboardMarkup(
             inline_keyboard=[
@@ -511,6 +519,8 @@ async def _go_back(
         await _show_qty(target, state, edit=edit)
     elif current in (OrderStates.reuse_contact.state, OrderStates.enter_phone.state):
         await _show_qty(target, state, edit=False)
+    elif current == OrderStates.confirm_foreign_phone.state:
+        await _show_contact_or_reuse(target, state, db, user_id, force_manual=True)
     elif current == OrderStates.enter_recipient.state:
         await _show_contact_or_reuse(target, state, db, user_id, force_manual=True)
     elif current in (OrderStates.np_city.state, OrderStates.enter_delivery.state):
@@ -704,26 +714,94 @@ async def cb_reuse_no(
 @router.message(OrderStates.enter_phone)
 async def msg_enter_phone(message: Message, state: FSMContext, settings: Settings) -> None:
     raw_phone = message.contact.phone_number if message.contact else message.text
-    normalized = normalize_ua_phone(raw_phone)
-    if normalized is None:
+    parsed = normalize_phone(
+        raw_phone,
+        default_region=settings.region,
+        from_contact=bool(message.contact),
+    )
+    if parsed is None:
         await message.answer(t("order.phone_invalid"), reply_markup=_phone_reply_keyboard())
         return
-    await state.update_data(phone=normalized, reused_contact=False)
+
+    menu_kb = build_main_menu_keyboard(
+        orders_enabled=settings.orders_enabled,
+        verify_enabled=settings.verify_enabled,
+    )
+
+    if parsed.country_mismatch:
+        await state.update_data(
+            pending_phone=parsed.phone,
+            pending_phone_country=parsed.country_badge,
+            reused_contact=False,
+        )
+        await state.set_state(OrderStates.confirm_foreign_phone)
+        await message.answer(f"🌍 {escape_html(parsed.phone)}", reply_markup=menu_kb)
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text=t("order.btn_phone_confirm"),
+                        callback_data="ordw:phone:confirm",
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text=t("order.btn_phone_reenter"),
+                        callback_data="ordw:phone:reenter",
+                    )
+                ],
+                _nav_inline_row(include_back=False),
+            ]
+        )
+        await message.answer(
+            t(
+                "order.phone_foreign_check",
+                phone=escape_html(parsed.phone),
+                country=escape_html(parsed.country_badge),
+            ),
+            reply_markup=kb,
+        )
+        return
+
+    await state.update_data(phone=parsed.phone, reused_contact=False)
     # Restore main menu keyboard quietly before inline-controlled text step
     await message.answer(
-        f"✅ {escape_html(normalized)}",
-        reply_markup=build_main_menu_keyboard(
-            orders_enabled=settings.orders_enabled,
-            verify_enabled=settings.verify_enabled,
-        ),
+        f"✅ {escape_html(parsed.phone)}",
+        reply_markup=menu_kb,
     )
     await _show_recipient(message, state)
+
+
+@router.callback_query(OrderStates.confirm_foreign_phone, F.data == "ordw:phone:confirm")
+async def cb_foreign_phone_confirm(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    data = await state.get_data()
+    phone = data.get("pending_phone")
+    if not phone:
+        await state.set_state(OrderStates.enter_phone)
+        if callback.message:
+            await callback.message.answer(t("order.phone"), reply_markup=_phone_reply_keyboard())
+        return
+    await state.update_data(phone=str(phone), foreign_phone=True, reused_contact=False)
+    if callback.message:
+        await callback.message.edit_reply_markup(reply_markup=None)
+        await _show_recipient(callback.message, state)
+
+
+@router.callback_query(OrderStates.confirm_foreign_phone, F.data == "ordw:phone:reenter")
+async def cb_foreign_phone_reenter(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    await state.set_state(OrderStates.enter_phone)
+    if callback.message:
+        await callback.message.edit_reply_markup(reply_markup=None)
+        await callback.message.answer(t("order.phone"), reply_markup=_phone_reply_keyboard())
 
 
 @router.message(OrderStates.enter_recipient)
 async def msg_enter_recipient(
     message: Message,
     state: FSMContext,
+    settings: Settings,
     np_client: NovaPoshtaClient | None = None,
 ) -> None:
     text = (message.text or "").strip()
@@ -731,7 +809,7 @@ async def msg_enter_recipient(
         await message.answer(t("order.recipient_invalid"), reply_markup=_text_step_keyboard())
         return
     await state.update_data(recipient=text)
-    await _show_delivery(message, state, np_client=np_client)
+    await _show_delivery(message, state, np_client=np_client, settings=settings)
 
 
 @router.callback_query(StateFilter(OrderStates.np_city, OrderStates.np_warehouse), F.data == "ordw:np:manual")
@@ -977,6 +1055,8 @@ async def _render_client_orders(
     message: Message,
     db: Database,
     user_id: int,
+    *,
+    region: str = "ua",
 ) -> None:
     orders = await db.list_user_orders(user_id, limit=5)
     if not orders:
@@ -1000,7 +1080,7 @@ async def _render_client_orders(
                 t(
                     "orders.list_item_ttn",
                     ttn=escape_html(order.ttn),
-                    url=build_novaposhta_tracking_url(order.ttn),
+                    url=build_tracking_url(order.ttn, region=region),
                 )
             )
         if can_client_cancel(order.status):
@@ -1020,17 +1100,17 @@ async def _render_client_orders(
 
 
 @menu_router.message(Command("orders"))
-async def cmd_orders(message: Message, state: FSMContext, db: Database) -> None:
+async def cmd_orders(message: Message, state: FSMContext, db: Database, settings: Settings) -> None:
     assert message.from_user is not None
     await state.clear()
-    await _render_client_orders(message, db, message.from_user.id)
+    await _render_client_orders(message, db, message.from_user.id, region=settings.region)
 
 
 @menu_router.message(F.text.func(lambda text: text == t("menu.orders")))
-async def menu_orders(message: Message, state: FSMContext, db: Database) -> None:
+async def menu_orders(message: Message, state: FSMContext, db: Database, settings: Settings) -> None:
     assert message.from_user is not None
     await state.clear()
-    await _render_client_orders(message, db, message.from_user.id)
+    await _render_client_orders(message, db, message.from_user.id, region=settings.region)
 
 
 @router.callback_query(OrderStatusAction.filter(F.action == "client_cancel"))

@@ -1,0 +1,591 @@
+# English localization for Korus Pro Europe B2B Telegram Sales Bot
+# Keys mirror locales/uk.yaml 1-to-1; texts can be freely edited without code changes.
+
+start:
+  welcome: |-
+    Welcome to <b>Korus Pro Europe</b> 👋
+
+    • Want to place an order — tap <b>«🛒 Order»</b>
+    • Looking for product catalogs — tap <b>«📚 Catalogs»</b>
+    • Need treatment protocols — tap <b>«📄 Protocols»</b>
+    • Want wholesale specialist pricing — tap <b>«📋 Specialist Prices»</b>
+    • Have a question — tap <b>«💬 Consultation»</b> or just type your message here 👇
+  welcome_from_post: "Welcome to <b>Korus Pro Europe</b> 👋 You came from a post in our channel. Choose an action below or send us your question:"
+  direct_hint: "If you prefer a direct 1-on-1 chat with a manager, send /direct."
+
+menu:
+  order: "🛒 Order"
+  ask: "💬 Consultation"
+  catalogs: "📚 Catalogs"
+  protocols: "📄 Protocols"
+  price: "📋 Specialist Prices"
+  orders: "📦 My Orders"
+  contact: "💬 Contact Us"
+
+commands:
+  private:
+    start: "Main menu"
+    order: "Place an order"
+    orders: "My orders"
+    catalog: "Product catalogs"
+    protocols: "Treatment protocols"
+    price: "Specialist price lists"
+    help: "Help"
+    direct: "Request direct 1-on-1 contact"
+  admin:
+    claim: "Claim inquiry"
+    unclaim: "Release inquiry assignment"
+    direct: "Move conversation to 1-on-1 DM"
+    close: "Close inquiry topic"
+    reopen: "Reopen inquiry topic"
+    info: "Show inquiry card"
+    ban: "Ban user"
+    unban: "Unban user"
+    setprice: "Update price list (korus or pressensa)"
+    setcatalog: "Upload catalog/protocol (/setcatalog <slug>)"
+    catalogs: "List uploaded catalogs & protocols"
+    delcatalog: "Delete catalog (/delcatalog <slug>)"
+    guide: "Refresh & pin admin cheat-sheet"
+    t: "Send quick reply template (/t <code>)"
+    templates: "List quick reply templates"
+    broadcast: "Segmented broadcast"
+    draft: "Generate AI reply draft"
+    export: "Export orders as CSV"
+    backup: "Create DB backup now"
+    setcontact: "Set your @username for 1-on-1"
+    stats: "Inquiries & posts statistics"
+    status: "Check bot permissions & service topics"
+    chatid: "Get chat ID or forwarded channel ID"
+    adminhelp: "Admin commands reference"
+
+help:
+  user: |-
+    <b>How the Korus Pro Europe bot works:</b>
+
+    • 🛒 <b>Order</b> (/order) — step-by-step B2B order with EU courier delivery.
+    • 💬 <b>Consultation</b> — just send your question, photo, video, or voice note.
+    • 📚 <b>Catalogs</b> (/catalog) — product catalogs & sheets for Vector, TBTC, Pressensa, Korus.
+    • 📄 <b>Protocols</b> (/protocols) — treatment protocols by brand.
+    • 📋 <b>Specialist Prices</b> (/price) — Korus & Pressensa wholesale prices after quick verification.
+    • 📦 <b>My Orders</b> (/orders) — track your recent orders and shipment status.
+
+ask:
+  prompt: "Please write your question — you can also attach a photo, video, or voice message. Our specialist will reply shortly."
+  received: "Thank you! Your message has been received — we will reply shortly."
+
+post:
+  btn_order: "🛒 Order"
+  btn_ask: "💬 Consultation"
+  btn_price: "📋 Specialist Prices"
+  btn_protocol: "📄 Get Protocol"
+  btn_contact: "💬 Contact Us"
+  album_order: "Order"
+  album_ask: "Consultation"
+  album_price: "Prices"
+  album_protocol: "Protocol"
+
+intent:
+  order: "Order"
+  ask: "Consultation"
+  catalog: "Catalog"
+  protocol: "Protocol"
+  price: "Price list"
+  contact: "Contact"
+  unknown: "Not specified"
+
+brand:
+  unknown: "unspecified"
+
+source:
+  channel: "Channel"
+  direct_bot: "Direct"
+  site_prefix: "Website"
+  instagram: "Instagram"
+  facebook: "Facebook"
+
+verify_status:
+  none: "Unverified"
+  pending: "⏳ Pending review"
+  approved: "✅ Verified"
+  rejected: "❌ Rejected"
+
+order:
+  disabled: "Bot ordering is temporarily disabled. Please send us a message and our manager will place the order manually."
+  product_from_post: "Are you interested in the product from this post: {product}. Would you like to order it?"
+  btn_yes_this: "✅ Yes, this one"
+  btn_other: "🔄 Choose another"
+  choose_brand: "Select a brand:"
+  choose_product: "Select a product:"
+  product_unverified_note: "ℹ️ Wholesale prices are visible after specialist verification — our manager will send an invoice after review."
+  qty: "How many units do you need?"
+  qty_other: "Enter the quantity as a number:"
+  qty_other_btn: "Other quantity"
+  qty_invalid: "Please enter a positive whole number (e.g., 4):"
+  phone: "Share your phone number using the button below or enter it in international format (e.g., +48… / +49…):"
+  btn_share_phone: "📱 Share Phone Number"
+  phone_invalid: "That phone number looks invalid. Please enter it in international format starting with + (e.g., +48501234567):"
+  phone_foreign_check: "⚠️ <b>Please double-check:</b> phone number <code>{phone}</code> ({country}) is from another country.\n\nPlease confirm that this number is correct:"
+  btn_phone_confirm: "✅ Yes, number is correct"
+  btn_phone_reenter: "✏️ Enter another number"
+  recipient: "Enter recipient's full name (or clinic / company name):"
+  recipient_invalid: "Please enter the recipient's name as text:"
+  delivery: "Enter your EU delivery address (Country, City, Postal Code, Street & Building):"
+  delivery_invalid: "Please enter the full delivery address as text:"
+  np_city_prompt: "Enter city name or tap «Enter manually»:"
+  np_city_choose: "Select your city from the list or refine your query:"
+  np_city_not_found: "City not found. Try another spelling or tap «Enter manually»:"
+  np_warehouse_prompt: "City: <b>{city}</b>.\nEnter branch number or street name:"
+  np_warehouse_choose: "Select pickup point ({city}):"
+  np_warehouse_not_found: "Pickup point not found. Try again or tap «Enter manually»:"
+  np_btn_manual: "✏️ Enter manually"
+  payment: "Choose a payment method:"
+  pay_cod: "💳 Card / Payment link"
+  pay_invoice: "🧾 Bank transfer (SEPA / Invoice)"
+  comment: "Any comment for the order (e.g., VAT number or delivery notes)? Type it or tap «Skip»."
+  summary: "Please review your order:\nProduct: {product} × {qty}\nRecipient: {recipient}, {phone}\nDelivery: {delivery}\nPayment: {payment}"
+  summary_comment: "\nComment: {comment}"
+  summary_price_verified: "\nEstimated total: {total}"
+  summary_price_unverified: "\n<i>Our manager will send the invoice after specialist verification.</i>"
+  reuse_data: "Reuse contact & delivery details from your previous order?"
+  reuse_details: "Phone: {phone}\nRecipient: {recipient}\nDelivery: {delivery}"
+  btn_reuse: "♻️ Reuse previous details"
+  btn_enter_new: "✏️ Enter new details"
+  created: "Order {id} received ✅ Our manager will contact you shortly."
+  confirmed: "Order {id} confirmed. Preparing for dispatch."
+  shipped: "Order {id} shipped 🚚 Tracking number: {ttn}"
+  shipped_tracking: "Track shipment"
+  delivered: "Order {id} delivered. Thank you for choosing Korus Pro!"
+  delivered_feedback: "How do you like the product? We'd love your feedback!"
+  cancelled: "Order {id} has been cancelled."
+  cancelled_draft: "Order draft cancelled."
+  expired: "Your order session expired after 24 hours of inactivity. Please start again via /order."
+  offer_verify: "Would you like to complete quick specialist verification (1 minute) to unlock wholesale prices and price lists?"
+  btn_verify_now: "✅ Verify now"
+  btn_verify_later: "Later"
+  card: "🛒 Order {id} · {product} × {qty} · {recipient}, {phone} · {delivery} · {payment} · Status: {status}"
+  card_comment: "\n💬 Comment: {comment}"
+  card_foreign_phone: "\n🌍 <b>Note:</b> foreign phone number (country differs — {country})"
+  card_ttn: "\n📦 Tracking: <code>{ttn}</code>"
+  card_client: "\n👤 Client: {client}"
+  ask_ttn: "Reply to this message with the courier tracking number (or tracking URL):"
+  ask_ttn_for_order: "📦 <b>Order {id}</b>\nReply to this message with the tracking number (DHL / DPD / GLS / UPS or URL):"
+  ttn_invalid: "⚠️ Invalid tracking number. Reply with a tracking code (6–32 chars) or https:// tracking link."
+  status_new: "🆕 New"
+  status_confirmed: "✅ Confirmed"
+  status_shipped: "🚚 Shipped"
+  status_delivered: "📦 Delivered"
+  status_cancelled: "❌ Cancelled"
+  btn_status_confirm: "✅ Confirm"
+  btn_status_ship: "🚚 Ship (Tracking)"
+  btn_status_deliver: "📦 Delivered"
+  btn_status_cancel: "❌ Cancel"
+  btn_client_cancel: "❌ Cancel {id}"
+  cannot_cancel_shipped: "Order {id} is already shipped or completed and cannot be cancelled."
+  not_found: "Order not found."
+  invalid_transition: "Cannot move order {id} to this status."
+  status_updated_toast: "Order {id} status updated."
+  client_cancelled_notice: "❌ <b>Client cancelled order {id}.</b>"
+
+orders:
+  empty: "You don't have any orders yet."
+  list_header: "<b>📦 Your recent orders:</b>"
+  list_item: "• <b>{id}</b> — {product} × {qty} · {status}"
+  list_item_ttn: "  Tracking: <code>{ttn}</code> (<a href=\"{url}\">track</a>)"
+
+btn:
+  confirm: "✅ Confirm"
+  edit: "✏️ Edit"
+  cancel: "❌ Cancel"
+  back: "⬅️ Back"
+  skip: "Skip"
+  claim: "✋ Claim"
+  reclaim: "🔄 Take over"
+  unclaim: "↩️ Unclaim"
+  direct: "💬 Move to DM"
+  close: "✅ Close"
+  reopen: "🔓 Reopen"
+  ban: "🚫 Ban"
+  unban: "✅ Unban"
+  draft: "💡 AI Draft"
+  open_topic: "Open topic"
+  open_user_profile: "✉️ Open user profile"
+  share_contact: "💬 Share my contact (1-on-1)"
+
+verify:
+  disabled: "Specialist verification is currently disabled."
+  intro: "Wholesale prices are available to aesthetic specialists only. Quick 1-minute check: select your profession."
+  role_doctor: "Doctor / MD"
+  role_cosmetologist: "Aesthetician / Cosmetologist"
+  role_clinic: "Clinic or Salon"
+  city: "Enter your country and city (e.g., Warsaw, Poland):"
+  city_invalid: "Please enter your country and city as text:"
+  document: "Send a photo or PDF of your medical/aesthetic diploma or clinic certificate. Only our team can view it."
+  document_invalid: "Please send a photo or file (image/PDF) of your diploma or certificate."
+  pending: "Thank you! Verification usually takes up to a few business hours."
+  already_pending: "Your verification request is already under review ⏳ We will notify you as soon as it's approved."
+  approved: "Verification approved ✅ You now have access to specialist wholesale prices."
+  rejected: "Unfortunately, we could not verify your credentials. Please message us and we will help."
+  need_more: "Additional information requested: {note}"
+  cancelled: "Verification cancelled."
+  card: "✅ Verification request: {name} · {role} · {city}"
+  card_extra: "\nTelegram ID: <code>{user_id}</code>"
+  card_status_approved: "\n\n<b>Decision:</b> ✅ Approved ({admin})"
+  card_status_rejected: "\n\n<b>Decision:</b> ❌ Rejected ({admin})"
+  card_status_more: "\n\n<b>Requested:</b> ❓ {note} ({admin})"
+  btn_approve: "✅ Approve"
+  btn_reject: "❌ Reject"
+  btn_more: "❓ Ask for more"
+  ask_more_note: "❓ <b>Request additional details from {name}</b>\nReply to this message with your note:"
+  more_sent_toast: "Request sent to user."
+  approved_toast: "Specialist verified."
+  rejected_toast: "Verification rejected."
+  price_header: "<b>📋 Korus Pro Europe Wholesale Prices:</b>"
+  price_choose: "<b>📋 Price Lists for Verified Specialists</b>\n\nWe have two separate price lists — please choose:"
+  price_btn_korus: "📋 Korus Price List (Korus, Vector, TBTC)"
+  price_btn_pressensa: "📋 Pressensa Price List"
+  price_btn_both: "📦 Get Both Price Lists"
+  price_label_korus: "Korus Price List (all brands except Pressensa)"
+  price_label_pressensa: "Pressensa Price List"
+  price_label_generic: "📋 {brand} Price List"
+  price_sent_toast: "Price list sent!"
+  price_empty: "The price list is being updated. Please message us and our manager will send current prices."
+  price_set_usage: |-
+    <b>Update price lists (sent ONLY to verified specialists):</b>
+    Attach a PDF or reply to a file with:
+    • <code>/setprice korus</code> — Korus Price List (Korus, Vector, TBTC — all except Pressensa)
+    • <code>/setprice pressensa</code> — Pressensa Price List
+  price_set_status_header: "\n<b>Current price lists:</b>"
+  price_set_ok: "✅ Price list <b>{brand}</b> updated."
+
+offhours:
+  reply: "Thank you for contacting us! We are currently outside working hours and will reply starting from {start_time}."
+
+error:
+  generic: "Something went wrong. Please try again or send us a message."
+
+card:
+  title: "👤 Inquiry from {name} (@{username})"
+  title_no_username: "👤 Inquiry from {name}"
+  fields: "Intent: {intent} · Brand: {brand} · Source: {source} · Verification: {verify_status} · Status: {status}"
+  id_line: "<b>Telegram ID:</b> <code>{user_id}</code>"
+  assignee_line: "<b>Assigned to:</b> {admin}"
+  assignee_none: "<b>Assigned to:</b> <i>unassigned</i>"
+  post_line: "<b>Post:</b> <a href=\"{url}\">#{post_id}</a>{channel_title}"
+  banned_badge: "🚫 BANNED"
+  hint_reply: "<i>💡 Reply here — messages go straight to the client.</i>"
+  hint_notes: "<i>🔒 Start internal admin notes with</i> <code>#</code> <i>or</i> <code>!</code>."
+
+status:
+  new: "🆕 New"
+  in_work: "🛠 In progress"
+  direct: "🤝 Moved to DM"
+  closed: "✅ Closed"
+
+notify:
+  new_ticket: "🔔 New inquiry: {name} · {intent} · {brand} → open topic"
+  new_order: "🛒 New order {id}: {product} × {qty} → open topic"
+  new_verify: "✅ New verification request: {name} ({role}, {city}) → open topic"
+  sla: "⏰ Unanswered for {minutes} min: {name} → open topic"
+
+direct:
+  disabled: "Direct 1-on-1 handoff is disabled in settings."
+  user_requested: "🤝 Your request for a 1-on-1 chat has been sent to our managers. You will receive a direct link shortly."
+  topic_user_requested: "🤝 <b>Client requested a direct 1-on-1 chat.</b>\nTap below to share your direct contact:"
+  user_notice: "🤝 <b>Direct 1-on-1 chat with a manager</b>\n\nManager <b>{admin_name}</b> ({admin_handle}) invites you to continue the conversation directly.\n\nTap the button below:"
+  user_btn_username: "✉️ Message @{username} directly"
+  user_btn_name: "✉️ Message {first_name} directly"
+  topic_handoff_title: "🤝 <b>Conversation moved to 1-on-1 DM</b>"
+  topic_handoff_admin: "<b>Manager:</b> {admin}"
+  topic_handoff_user: "<b>Client:</b> {user} (<code>{user_id}</code>)"
+  topic_handoff_sent: "Client received a button to message you directly."
+  topic_handoff_no_user_handle: "<i>ℹ️ Client has no @username — they can message you first via the button.</i>"
+  topic_handoff_tip_setcontact: "<i>💡 Tip: set your work @username via /setcontact @username.</i>"
+  err_invalid_username: "Invalid @username. Example: /direct @my_work_account"
+  err_user_blocked: "Client blocked the bot — could not send contact."
+  err_privacy: "You have no @username and Telegram privacy blocks ID links. Set a @username or use /setcontact @username."
+  err_telegram: "Telegram error sending contact: {error}"
+  ok_toast: "Contact sent to client, dialogue moved to 1-on-1."
+
+admin:
+  no_permission: "You do not have administrator permissions."
+  wrong_chat: "Not available in this chat."
+  ticket_not_found: "Ticket not found in database."
+  unknown_action: "Unknown action."
+  reopened_by_user: "🔄 <b>Client wrote again — topic reopened automatically.</b>"
+  from_post_notice: "📌 Client came from <a href=\"{url}\">post #{post_id}</a> ({intent})."
+  from_source_notice: "📌 Client came from source: <b>{source}</b> ({intent})."
+  delivery_blocked: "⚠️ <b>Delivery failed:</b> client blocked the bot."
+  delivery_failed: "⚠️ <b>Delivery failed:</b> <code>{error}</code>"
+  claimed: "✋ {admin} claimed this inquiry."
+  claimed_toast: "You claimed this inquiry."
+  unclaimed: "↩️ {admin} released this inquiry."
+  unclaimed_toast: "Assignment removed."
+  closed: "✅ Inquiry closed ({admin}). If the client writes again, the topic will reopen automatically."
+  closed_toast: "Topic closed."
+  reopened: "🔓 Topic reopened ({admin})."
+  reopened_toast: "Topic reopened."
+  banned: "🚫 User banned ({admin}). Future messages are ignored."
+  banned_toast: "User banned."
+  unbanned: "✅ User unbanned ({admin})."
+  unbanned_toast: "User unbanned."
+  chatid_chat: "<b>Chat ID:</b> <code>{chat_id}</code>"
+  chatid_type: "<b>Chat type:</b> <code>{chat_type}</code>"
+  chatid_thread: "<b>Topic (thread) ID:</b> <code>{thread_id}</code>"
+  chatid_forwarded: "<b>Forwarded channel:</b>\n• Title: {title}\n• CHANNEL_ID: <code>{channel_id}</code>"
+  chatid_hint: "<i>💡 To find a channel ID, forward any channel post here and reply to it with /chatid.</i>"
+  setcontact_current: "<b>Your 1-on-1 contact:</b> {current}\n\nSet work @username:\n<code>/setcontact @your_username</code>\nClear:\n<code>/setcontact clear</code>"
+  setcontact_manual: "@{username} (set manually)"
+  setcontact_profile: "@{username} (from Telegram profile)"
+  setcontact_none: "not set (no @username in profile)"
+  setcontact_cleared: "✅ Custom contact cleared. Your Telegram profile will be used."
+  setcontact_invalid: "⚠️ Invalid @username. Example: <code>/setcontact @manager_account</code>"
+  setcontact_saved: "✅ Saved! Clients will receive a link to <b>@{username}</b> for 1-on-1 chat."
+  stats_title: "<b>📊 Inquiry Statistics</b>"
+  stats_body: |-
+    • Total topics: <b>{total}</b>
+    • 🆕 New: <b>{new}</b>
+    • 🛠 In progress: <b>{in_progress}</b>
+    • 🤝 Direct (1-on-1): <b>{direct}</b>
+    • ✅ Closed: <b>{closed}</b>
+    • 🚫 Banned: <b>{banned}</b>
+  stats_orders: "• 🛒 Total orders: <b>{orders_total}</b> (new: <b>{orders_new}</b>)"
+  stats_by_admin: "<b>Active inquiries by manager:</b>"
+  stats_posts_title: "<b>📈 Top-{limit} posts ({days} days):</b>"
+  stats_posts_empty: "<i>No post inquiries in the last {days} days.</i>"
+  stats_posts_row: "{rank}. {link} ({brand}) — inquiries: <b>{inquiries}</b> · orders: <b>{orders}</b> · conv: <b>{conversion:.1f}%</b>"
+  stats_posts_hint: "<i>💡 Also available: /stats posts 7 or /stats posts 30</i>"
+  status_title: "<b>🩺 Korus Pro Europe Bot Diagnostics</b>"
+  status_group: "<b>Admin group:</b> {title}"
+  status_forum_ok: "✅ Forum Topics enabled"
+  status_forum_fail: "❌ Forum Topics NOT enabled"
+  status_topics_ok: "✅ Manage Topics permission"
+  status_topics_fail: "❌ Missing Manage Topics permission"
+  status_pin_ok: "✅ Pin Messages permission"
+  status_pin_warn: "⚠️ Missing Pin Messages permission"
+  status_group_err: "❌ <b>Admin group:</b> access error ({error})"
+  status_channels_empty: "⚠️ <b>Channels:</b> CHANNEL_IDS is empty in .env"
+  status_channels_title: "<b>Channels ({count}):</b>"
+  status_channel_ok: "can edit posts"
+  status_channel_fail: "missing edit posts permission!"
+  status_channel_err: "❌ <code>{channel_id}</code> — no access ({error})"
+  status_reserve_title: "<b>Reserve Channel:</b>"
+  status_reserve_none: "not configured (RESERVE_CHANNEL_ID empty)"
+  status_reserve_ok: "✅ {title} (<code>{channel_id}</code>) — can publish"
+  status_reserve_fail: "❌ {title} (<code>{channel_id}</code>) — missing publish permission!"
+  status_service_topics_title: "<b>Service Topics:</b>"
+  status_flags: |-
+    <b>Feature Flags:</b>
+    • Orders (ORDERS_ENABLED): {orders}
+    • Verification (VERIFY_ENABLED): {verify}
+    • Direct 1-on-1 (DIRECT_ENABLED): {direct}
+    • Auto-sign channel posts: {autosign}
+    • Working hours: {work_hours} ({timezone})
+  flag_on: "on"
+  flag_off: "off"
+  help_text: |-
+    <b>🛠 Admin Commands</b>
+
+    <b>Inside a client topic:</b>
+    • Regular message / media — forwarded to the client
+    • <code># text</code> or <code>! text</code> — internal note (hidden from client)
+    • /claim — claim inquiry
+    • /unclaim — release assignment
+    • /close — close topic
+    • /reopen — reopen topic
+    • /info — repost inquiry card at bottom
+    • /t &lt;code&gt; — send quick reply template
+    • /ban / /unban — ban / unban client
+
+    <b>General commands in admin group:</b>
+    • /templates — list quick reply templates
+    • /setcatalog &lt;slug&gt; — upload PDF catalog/protocol (/catalogs — list, /delcatalog — delete)
+    • /setprice korus|pressensa — update PDF price list (verified specialists only)
+    • /stats — inquiry & order stats (/stats posts — top-10 posts)
+    • /broadcast — segmented broadcast (brand, city, verified)
+    • /export — export orders to CSV
+    • /backup — send compressed DB backup to ⚙️ System
+    • /status — check permissions, reserve channel & service topics
+    • /guide — refresh & pin admin cheat-sheet
+    • /chatid — discover group or forwarded channel ID
+
+topics:
+  new: "🔔 New"
+  orders: "🛒 Orders"
+  verify: "✅ Verification"
+  cases: "📸 Cases"
+  system: "⚙️ System"
+
+system:
+  error_alert: "⚠️ <b>Bot Error</b>\n<code>{source}</code>\n<pre>{details}</pre>"
+  backup_caption: "💾 <b>DB Backup</b> ({date})\nSize: {size_kb:.1f} KB · Kept copies: {kept}"
+  backup_done: "✅ Database backup created and sent to ⚙️ System."
+  backup_failed: "⚠️ Failed to create or send database backup."
+
+templates:
+  usage: "Usage: <code>/t &lt;code&gt;</code>\nList templates: /templates"
+  not_found: "⚠️ Template <code>{code}</code> not found. See available: /templates"
+  sent: "📨 Template <code>{code}</code> sent to client."
+  list_title: "<b>⚡ Quick Reply Templates:</b>"
+  empty: "No templates configured in templates_en.yaml yet."
+  list_hint: "<i>Use</i> <code>/t &lt;code&gt;</code> <i>inside a client topic.</i>"
+
+cases:
+  followup_prompt: "Hello! It has been {days} days since you received <b>{product}</b> (order {order_id}). We'd love to see your before/after result photo — your experience matters to us 📸"
+  btn_send_case: "📸 Send result photo"
+  btn_decline: "Not now"
+  ask_photo: "Please send a before/after result photo (you may add a short caption):"
+  photo_invalid: "Please send a photo or image file (or tap «❌ Cancel»)."
+  ask_consent: "Do you consent to publishing this case on Korus Pro channels and social media?\n<i>Selection is required.</i>"
+  btn_consent_yes: "✅ Yes, OK to publish"
+  btn_consent_no: "🔒 Internal use only"
+  saved_public: "Thank you! Case saved with publication consent ✅"
+  saved_internal: "Thank you! Case saved as internal use only 🔒"
+  cancelled: "Case submission cancelled."
+  card_title: "📸 <b>New Before/After Case</b>"
+  card_body: "<b>Specialist:</b> {client}\n<b>Product:</b> {product} ({brand})\n<b>Order:</b> {order_id}\n<b>Publication:</b> {consent}"
+  card_caption: "\n<b>Caption:</b> {caption}"
+  consent_yes_badge: "✅ Publication consent granted"
+  consent_no_badge: "🔒 Internal use only"
+
+reorder:
+  reminder: "Hello! It has been {days} days since your order of <b>{product}</b> — time to restock? 🔄"
+  btn_repeat: "🔄 Repeat order"
+  started: "Repeating order: <b>{product}</b>."
+
+broadcast:
+  disabled: "Broadcasts are disabled (BROADCAST_ENABLED=false)."
+  choose_segment: "<b>📣 New Broadcast</b>\nChoose target segment:"
+  seg_all: "👥 All users"
+  seg_verified: "✅ Verified only"
+  seg_brand: "🏷 By brand"
+  seg_city: "🏙 By city"
+  choose_brand: "Choose brand for segment:"
+  enter_city: "Enter city name (e.g., Berlin):"
+  ask_content: "<b>Segment:</b> {segment} (recipients: <b>{count}</b>)\n\nSend the broadcast text or photo with caption:"
+  no_recipients: "⚠️ No recipients found in segment ({segment})."
+  content_invalid: "Please send text or a photo with caption."
+  preview_header: "<b>👀 Broadcast Preview</b>\n<b>Segment:</b> {segment}\n<b>Recipients:</b> {count}\n\nReview the message above and confirm:"
+  btn_launch: "✅ Launch broadcast"
+  started: "🚀 Broadcast started ({count} recipients)…"
+  report: "<b>📊 Broadcast Delivery Report</b>\n\n• Segment: {segment}\n• Total: <b>{total}</b>\n• ✅ Delivered: <b>{sent}</b>\n• 🚫 Blocked bot: <b>{blocked}</b>\n• ⚠️ Errors: <b>{failed}</b>"
+  cancelled: "Broadcast cancelled."
+  btn_optout: "🔕 Unsubscribe from updates"
+  btn_optin: "🔔 Resubscribe to updates"
+  unsubscribed: "You have unsubscribed from broadcasts. Service notifications about your orders will remain active."
+  resubscribed: "Subscription to news and broadcasts restored ✅"
+
+ai_draft:
+  disabled: "AI reply drafts are disabled (AI_DRAFT_ENABLED=false)."
+  generating: "💡 Preparing reply draft…"
+  no_context: "No client question found. Pass text manually: <code>/draft client question</code>"
+  header: "💡 <b>AI Reply Draft (NOT sent to client):</b>"
+  footer: "<i>✏️ Copy, edit if needed, and send in this topic. Never auto-sent.</i>"
+  failed: "⚠️ Could not generate AI draft right now. Please try again later."
+
+instagram:
+  incoming_prefix: "📸 <b>Instagram Direct:</b>"
+  attachment_label: "📎 Attachment: {url}"
+  reply_not_configured: "⚠️ Cannot send to Instagram Direct: IG_PAGE_ACCESS_TOKEN is not set."
+  reply_text_only: "⚠️ Instagram Direct currently supports text replies only."
+  reply_failed: "⚠️ Instagram Direct send error: <code>{error}</code>"
+
+export:
+  empty: "No orders to export yet."
+  csv_caption: "📄 Orders export ({count} items)"
+
+catalog_docs:
+  choose_brand: "<b>📚 Korus Pro Catalogs & Protocols</b>\n\nSelect a brand:"
+  choose_doc: "<b>📚 {brand} Materials</b>\nChoose a document or receive all at once:"
+  btn_vector: "📘 Vector (Threads · PN)"
+  btn_tbtc: "📙 TBTC (Sheet · Protocol)"
+  btn_pressensa: "📗 Pressensa"
+  btn_korus: "📕 Korus"
+  btn_general: "📚 General Catalog"
+  btn_all_brand: "📦 Get all {brand} materials"
+  not_ready: "The <b>{brand}</b> catalog is being prepared and will be available soon. Send us a message and a manager will share it directly."
+  sent_toast: "Catalog sent!"
+  not_found: "Document not found."
+  set_usage: |-
+    <b>Usage:</b> attach a PDF/file (or reply to a file) with:
+    <code>/setcatalog &lt;slug&gt;</code>
+
+    <b>Standard slugs:</b>
+    • <code>vector_threads</code> — Vector (Threads)
+    • <code>vector_pn</code> — Vector (PN)
+    • <code>vector_protocol</code> — Vector (Protocol)
+    • <code>tbtc_layout</code> — TBTC (Product Sheet)
+    • <code>tbtc_protocol</code> — TBTC (Protocol)
+    • <code>pressensa</code> — Pressensa (Catalog)
+    • <code>pressensa_protocol</code> — Pressensa (Protocol)
+    • <code>korus</code> — Korus (Catalog)
+    • <code>korus_protocol</code> — Korus (Protocol)
+    • <code>all</code> — Korus Pro General Catalog
+  set_ok: "✅ Catalog <b>{title}</b> (<code>{slug}</code>) saved."
+  del_usage: "Usage: <code>/delcatalog &lt;slug&gt;</code> (see list: /catalogs)"
+  del_ok: "🗑 Catalog <code>{slug}</code> deleted."
+  del_not_found: "⚠️ Catalog <code>{slug}</code> not found."
+  list_title: "<b>📚 Uploaded Catalogs & Protocols:</b>"
+  list_hint: "<i>To upload or update a file, send a PDF with caption</i> <code>/setcatalog &lt;slug&gt;</code>."
+  status_loaded: "✅ uploaded"
+  status_missing: "⏳ not uploaded yet"
+  general_brand: "General"
+  preset_vector_threads: "Vector — Threads"
+  preset_vector_pn: "Vector — PN"
+  preset_vector_protocol: "Vector — Protocol"
+  preset_tbtc_layout: "TBTC — Product Sheet"
+  preset_tbtc_protocol: "TBTC — Protocol"
+  preset_pressensa: "Pressensa — Catalog"
+  preset_pressensa_protocol: "Pressensa — Protocol"
+  preset_korus: "Korus — Catalog"
+  preset_korus_protocol: "Korus — Protocol"
+  preset_all: "Korus Pro General Catalog"
+  protocols_choose: "<b>📄 Korus Pro Treatment Protocols</b>\n\nChoose a protocol:"
+  protocols_empty: "Protocols are currently being updated. Message us and our manager will send the protocol directly."
+  protocol_brand_not_ready: "The protocol for <b>{brand}</b> is being prepared. Message us here and our manager will share it directly."
+  protocol_sent_toast: "Protocol sent!"
+
+admin_guide:
+  text: |-
+    <b>📌 Admin Cheat-Sheet — Korus Pro Europe</b>
+
+    <b>1️⃣ Channel Post Hashtags</b>
+    • <code>#korus</code>, <code>#vector</code>, <code>#pressensa</code>, <code>#tbtc</code> — detect brand & attach 3 buttons: <i>Order · Consultation · Prices</i>
+    • <code>#protocol</code> (with brand, e.g. <code>#tbtc #protocol</code>) — attaches <i>«📄 Get Protocol»</i> + <i>«💬 Consultation»</i>
+    • <code>#info</code> or <code>#training</code> — attaches 1 button <i>«💬 Contact Us»</i>
+    • <code>#nobuttons</code> — bot does not add buttons
+    <i>💡 Mention an exact product name from catalog_eu.yaml (e.g. Vector PN Premium) to pre-fill it in orders.</i>
+
+    <b>2️⃣ Upload Catalogs & Protocols (open to all users)</b>
+    Send a PDF in this group with caption (or reply to a file):
+    • <code>/setcatalog vector_threads</code> — Vector (Threads)
+    • <code>/setcatalog vector_pn</code> — Vector (PN)
+    • <code>/setcatalog vector_protocol</code> — Vector (Protocol)
+    • <code>/setcatalog tbtc_layout</code> — TBTC (Product Sheet)
+    • <code>/setcatalog tbtc_protocol</code> — TBTC (Protocol)
+    • <code>/setcatalog pressensa</code> — Pressensa (Catalog)
+    • <code>/setcatalog pressensa_protocol</code> — Pressensa (Protocol)
+    • <code>/setcatalog korus</code> — Korus (Catalog) · <code>/setcatalog all</code> — General
+    List: <code>/catalogs</code> · Delete: <code>/delcatalog &lt;slug&gt;</code>
+
+    <b>3️⃣ Update Price Lists (sent ONLY to verified specialists!)</b>
+    Send a PDF with caption or reply to a file:
+    • <code>/setprice korus</code> — Korus Price List (all brands except Pressensa: Korus, Vector, TBTC)
+    • <code>/setprice pressensa</code> — Pressensa Price List
+    Check status: <code>/setprice</code>
+
+    <b>4️⃣ Website / Social Tracking Links</b>
+    <code>https://t.me/{bot_username}?start=site_korus</code> (general entry)
+    <code>https://t.me/{bot_username}?start=order_site_korus</code> (direct order)
+    <code>https://t.me/{bot_username}?start=catalog_site_tbtc</code> (catalog)
+    <code>https://t.me/{bot_username}?start=protocol_site_tbtc</code> (protocol)
+    <code>https://t.me/{bot_username}?start=price_site_pressensa</code> (prices)
+
+    <b>5️⃣ Working in Topics & Key Commands</b>
+    • Regular message in client topic → sent to client
+    • Message starting with <code>#</code> or <code>!</code> → internal admin note (hidden from client)
+    • <code>/t &lt;code&gt;</code> — quick reply template (list: <code>/templates</code>)
+    • <code>/claim</code> · <code>/close</code> · <code>/reopen</code> · <code>/ban</code> · <code>/info</code>
+    • <code>/stats</code> &amp; <code>/stats posts</code> — inquiry &amp; post conversion stats
+    • <code>/broadcast</code> — segmented broadcast · <code>/export</code> — CSV export
+    • <code>/backup</code> — manual DB backup · <code>/status</code> — diagnostics · <code>/guide</code> — refresh this pin
+  updated_toast: "✅ Admin guide updated and pinned."

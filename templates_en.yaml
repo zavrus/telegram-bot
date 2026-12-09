@@ -1,0 +1,10 @@
+# Quick reply templates for Korus Pro Europe admins (/t <code>, list: /templates)
+# Automatically hot-reloads on edit without restarting the bot.
+
+templates:
+  delivery: "We ship across the EU via courier (DHL / DPD / GLS) within 1 business day after order confirmation. You will receive a tracking number upon dispatch."
+  payment: "We accept SEPA bank transfer (invoice) and online card / payment link."
+  vector_price: "Our Vector wholesale price list is available after quick specialist verification — tap «📋 Specialist Prices» in the menu or send /price."
+  verify: "Wholesale prices unlock immediately after quick 1-minute verification — tap «📋 Specialist Prices» or send /price."
+  korus_info: "Korus fillers (Soft, Deep, Volume) are in stock in our EU warehouse. Which volumes and quantities are you interested in?"
+  thanks: "Thank you for reaching out! Please let us know if you have any further questions."
