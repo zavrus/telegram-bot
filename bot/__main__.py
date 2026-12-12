@@ -26,6 +26,7 @@ from bot.services.backup_service import BackupService
 from bot.services.broadcast_service import BroadcastService
 from bot.services.export_service import ExportService
 from bot.services.instagram_service import InstagramBridgeService
+from bot.services.n8n_webhook_service import N8NWebhookService
 from bot.services.novaposhta_service import NovaPoshtaClient
 from bot.services.order_service import OrderService
 from bot.services.reserve_service import ReserveCopyService
@@ -165,6 +166,12 @@ async def run_bot() -> None:
 
     np_client = NovaPoshtaClient(settings.nova_poshta_api_key)
     reserve_service = ReserveCopyService(settings=settings)
+    n8n_webhook_service = N8NWebhookService(
+        db=db,
+        settings=settings,
+        brand_registry=brand_registry,
+        reserve_service=reserve_service,
+    )
     backup_service = BackupService(db=db, settings=settings, topics_service=topics_service)
     broadcast_service = BroadcastService(rate_per_second=25.0)
     ai_draft_service = AIDraftService(settings=settings, catalog=catalog)
@@ -216,7 +223,13 @@ async def run_bot() -> None:
         await _configure_bot_commands(bot, settings)
         await topics_service.ensure_all_topics(bot, include_cases=True)
         await topics_service.ensure_pinned_admin_guide(bot, me.username)
-        await instagram_service.start_server(bot)
+        if settings.ig_webhook_enabled and settings.n8n_webhook_enabled and settings.ig_webhook_port == settings.webhook_port:
+            shared_app = instagram_service.build_web_app(bot)
+            n8n_webhook_service.register_routes(shared_app, bot, me.username)
+            await n8n_webhook_service.start_server(bot, me.username, app=shared_app)
+        else:
+            await instagram_service.start_server(bot)
+            await n8n_webhook_service.start_server(bot, me.username)
         schedule_service.start(bot)
 
         await dp.start_polling(
@@ -225,6 +238,7 @@ async def run_bot() -> None:
         )
     finally:
         await instagram_service.stop_server()
+        await n8n_webhook_service.stop_server()
         await reserve_service.close()
         await schedule_service.stop()
         await bot.session.close()

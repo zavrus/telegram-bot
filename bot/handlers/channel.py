@@ -13,7 +13,7 @@ from bot.config import Settings
 from bot.database import Database
 from bot.keyboards import build_channel_intent_keyboard
 from bot.services.reserve_service import ReserveCopyService
-from bot.utils import build_album_footer_html, detect_post_button_mode, truncate_text
+from bot.utils import build_album_footer_html, detect_post_button_mode, escape_html, truncate_text
 
 logger = logging.getLogger(__name__)
 
@@ -58,59 +58,218 @@ def _mark_media_group_seen(key: str) -> None:
 async def _apply_album_caption_links(
     *,
     bot: Bot,
-    message: Message,
+    chat_id: int,
+    message_id: int,
+    plain_caption: str,
+    existing_html: str,
     bot_username: str,
     settings: Settings,
     mode: str,
     include_order: bool,
     include_ask: bool,
     include_price: bool,
-) -> None:
+) -> bool:
     if mode == "none" or not settings.album_caption_fallback:
-        return
+        return False
 
     footer = build_album_footer_html(
         bot_username=bot_username,
-        post_id=message.message_id,
+        post_id=message_id,
         mode=mode,  # type: ignore[arg-type]
         include_order=include_order,
         include_ask=include_ask,
         include_price=include_price,
     )
     if footer is None:
-        return
+        return False
 
     footer_html, footer_plain_len = footer
-    plain_caption = message.caption or ""
-    existing_html = message.html_text if plain_caption else ""
     if f"t.me/{bot_username.lower()}" in existing_html.lower():
-        return
+        return False
 
     extra_len = footer_plain_len + (2 if plain_caption else 0)
     if len(plain_caption) + extra_len > 1024:
         logger.warning(
             "Skipping album caption links on %s/%s: caption too long (%d chars).",
-            message.chat.id,
-            message.message_id,
+            chat_id,
+            message_id,
             len(plain_caption),
         )
-        return
+        return False
 
     new_caption = f"{existing_html}\n\n{footer_html}" if plain_caption else footer_html
     try:
         await bot.edit_message_caption(
-            chat_id=message.chat.id,
-            message_id=message.message_id,
+            chat_id=chat_id,
+            message_id=message_id,
             caption=new_caption,
             parse_mode="HTML",
         )
+        return True
     except (TelegramBadRequest, TelegramForbiddenError) as exc:
         logger.warning(
             "Failed to edit album caption on %s/%s: %s",
-            message.chat.id,
-            message.message_id,
+            chat_id,
+            message_id,
             exc,
         )
+        return False
+
+
+async def sign_external_channel_post(
+    *,
+    bot: Bot,
+    settings: Settings,
+    db: Database,
+    bot_username: str,
+    brand_registry: BrandRegistry,
+    channel_id: int,
+    message_id: int,
+    text: str = "",
+    text_is_html: bool = False,
+    channel_username: str | None = None,
+    channel_title: str | None = None,
+    media_group_id: str | None = None,
+    album_message_ids: list[int] | None = None,
+    reserve_service: ReserveCopyService | None = None,
+) -> dict[str, object]:
+    """
+    Process a channel post published externally (e.g. via n8n Telegram node):
+    detects brand & hashtag mode, duplicates to Reserve (if enabled), persists post in DB,
+    and attaches intent buttons (or clickable album caption links).
+    """
+    if not settings.is_monitored_channel(channel_id):
+        return {
+            "ok": False,
+            "error": "channel_not_monitored",
+            "channel_id": channel_id,
+            "message_id": message_id,
+        }
+
+    raw_text = (text or "").strip()
+    preview = truncate_text(raw_text, 160) if raw_text else None
+    mode = detect_post_button_mode(raw_text)
+    brand = brand_registry.detect_brand(raw_text)
+    include_order = settings.post_btn_order and settings.orders_enabled
+    include_ask = settings.post_btn_ask
+    include_price = settings.post_btn_price and settings.verify_enabled
+
+    is_album = bool(media_group_id) or bool(album_message_ids and len(album_message_ids) > 1)
+    reserve_copied = False
+    buttons_applied = False
+
+    if is_album:
+        ids_to_copy = sorted(set(album_message_ids or [message_id]))
+        primary_id = ids_to_copy[0]
+
+        if reserve_service is not None and reserve_service.is_enabled_for(channel_id):
+            if len(ids_to_copy) > 1:
+                try:
+                    await bot.copy_messages(
+                        chat_id=settings.reserve_channel_id,  # type: ignore[arg-type]
+                        from_chat_id=channel_id,
+                        message_ids=ids_to_copy,
+                    )
+                    reserve_copied = True
+                except (TelegramBadRequest, TelegramForbiddenError) as exc:
+                    logger.warning("Failed to copy external album %s to Reserve: %s", ids_to_copy, exc)
+            else:
+                reserve_copied = await reserve_service.copy_single_post(
+                    bot, source_channel_id=channel_id, message_id=primary_id
+                )
+
+        await db.save_channel_post(
+            channel_id=channel_id,
+            message_id=primary_id,
+            channel_username=channel_username,
+            channel_title=channel_title,
+            preview_text=preview,
+            media_group_id=media_group_id or f"ext_{primary_id}",
+            has_buttons=(settings.auto_sign_channel_posts and mode != "none"),
+            brand=brand,
+        )
+
+        if settings.auto_sign_channel_posts and mode != "none":
+            existing_html = raw_text if text_is_html else escape_html(raw_text)
+            buttons_applied = await _apply_album_caption_links(
+                bot=bot,
+                chat_id=channel_id,
+                message_id=primary_id,
+                plain_caption=raw_text,
+                existing_html=existing_html,
+                bot_username=bot_username,
+                settings=settings,
+                mode=mode,
+                include_order=include_order,
+                include_ask=include_ask,
+                include_price=include_price,
+            )
+
+        return {
+            "ok": True,
+            "channel_id": channel_id,
+            "message_id": primary_id,
+            "is_album": True,
+            "brand": brand,
+            "mode": mode,
+            "buttons_applied": buttons_applied,
+            "reserve_copied": reserve_copied,
+        }
+
+    # Single-message external post
+    if reserve_service is not None and reserve_service.is_enabled_for(channel_id):
+        reserve_copied = await reserve_service.copy_single_post(
+            bot,
+            source_channel_id=channel_id,
+            message_id=message_id,
+        )
+
+    await db.save_channel_post(
+        channel_id=channel_id,
+        message_id=message_id,
+        channel_username=channel_username,
+        channel_title=channel_title,
+        preview_text=preview,
+        media_group_id=None,
+        has_buttons=(settings.auto_sign_channel_posts and mode != "none"),
+        brand=brand,
+    )
+
+    if settings.auto_sign_channel_posts and mode != "none":
+        markup = build_channel_intent_keyboard(
+            bot_username=bot_username,
+            post_id=message_id,
+            mode=mode,
+            include_order=include_order,
+            include_ask=include_ask,
+            include_price=include_price,
+        )
+        if markup is not None:
+            try:
+                await bot.edit_message_reply_markup(
+                    chat_id=channel_id,
+                    message_id=message_id,
+                    reply_markup=markup,
+                )
+                buttons_applied = True
+            except (TelegramBadRequest, TelegramForbiddenError) as exc:
+                logger.warning(
+                    "Failed to attach intent buttons to external post %s/%s: %s",
+                    channel_id,
+                    message_id,
+                    exc,
+                )
+
+    return {
+        "ok": True,
+        "channel_id": channel_id,
+        "message_id": message_id,
+        "is_album": False,
+        "brand": brand,
+        "mode": mode,
+        "buttons_applied": buttons_applied,
+        "reserve_copied": reserve_copied,
+    }
 
 
 @router.channel_post()
@@ -161,9 +320,14 @@ async def handle_channel_post(
 
         async def _sign_album() -> None:
             if settings.auto_sign_channel_posts:
+                plain_cap = message.caption or ""
+                existing_html = message.html_text if plain_cap else ""
                 await _apply_album_caption_links(
                     bot=bot,
-                    message=message,
+                    chat_id=message.chat.id,
+                    message_id=message.message_id,
+                    plain_caption=plain_cap,
+                    existing_html=existing_html,
                     bot_username=bot_username,
                     settings=settings,
                     mode=mode,

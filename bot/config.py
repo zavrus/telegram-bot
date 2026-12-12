@@ -89,6 +89,11 @@ class Settings:
     export_webhook_url: str = ""
     export_webhook_token: str = ""
     export_format: str = "generic"
+    # n8n / external autoposting webhook
+    n8n_webhook_enabled: bool = False
+    n8n_webhook_token: str = ""
+    webhook_host: str = "0.0.0.0"
+    webhook_port: int = 8080
 
     def is_admin_allowed(self, user_id: int) -> bool:
         """Return True if user_id is permitted to act as admin inside ADMIN_GROUP_ID."""
@@ -186,6 +191,20 @@ def load_settings(env_path: str | Path | None = None) -> Settings:
         export_webhook_url=os.getenv("EXPORT_WEBHOOK_URL", "").strip(),
         export_webhook_token=os.getenv("EXPORT_WEBHOOK_TOKEN", "").strip(),
         export_format=os.getenv("EXPORT_FORMAT", "generic").strip().lower() or "generic",
+        n8n_webhook_token=(n8n_tok := os.getenv("N8N_WEBHOOK_TOKEN", "").strip()),
+        n8n_webhook_enabled=_parse_bool(
+            os.getenv("N8N_WEBHOOK_ENABLED"), default=bool(n8n_tok)
+        ),
+        webhook_host=(
+            os.getenv("WEBHOOK_HOST", "").strip()
+            or os.getenv("IG_WEBHOOK_HOST", "0.0.0.0").strip()
+            or "0.0.0.0"
+        ),
+        webhook_port=int(
+            os.getenv("WEBHOOK_PORT", "").strip()
+            or os.getenv("IG_WEBHOOK_PORT", "8080").strip()
+            or "8080"
+        ),
         post_btn_order=_parse_bool(os.getenv("POST_BTN_ORDER"), default=True),
         post_btn_ask=_parse_bool(os.getenv("POST_BTN_ASK"), default=True),
         post_btn_price=_parse_bool(os.getenv("POST_BTN_PRICE"), default=True),

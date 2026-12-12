@@ -12,7 +12,10 @@ COPY bot ./bot
 COPY locales ./locales
 COPY config ./config
 COPY templates_uk.yaml ./templates_uk.yaml
+COPY templates_en.yaml ./templates_en.yaml
 
 RUN mkdir -p /app/data
+
+EXPOSE 8080
 
 CMD ["python", "-m", "bot"]
